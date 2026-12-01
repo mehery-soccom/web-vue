@@ -255,9 +255,9 @@ async function saveTemplateHtml() {
 const onUpdate = async () => {
   try {
     isLoading.value = true;
-    let payload = createPayload();
     await saveTemplateHtml();
     template.style.code = template.subType || template.type;
+    let payload = createPayload();
     await AppEngagementsStore.updateTemplate(template._id, payload);
     show({ message: "Template updated successfully", color: "success" });
     router.push({ name: "admin-app-engagements-templates-list" });
@@ -276,9 +276,9 @@ const onUpdate = async () => {
 const _onUpdate = async () => {
   try {
     isLoading.value = true;
-    let payload = createPayload();
     await saveTemplateHtml();
     template.style.code = template.subType || template.type;
+    let payload = createPayload();
     let res = await AppEngagementsStore.updateTemplate(template._id, payload);
     return res.data;
   } catch (error) {
@@ -296,10 +296,10 @@ const _onUpdate = async () => {
 const onCreate = async () => {
   try {
     isLoading.value = true;
-    let payload = createPayload();
-    deleteFromPayload(payload);
     await saveTemplateHtml();
     template.style.code = template.subType || template.type;
+    let payload = createPayload();
+    deleteFromPayload(payload);
     await AppEngagementsStore.createTemplate(payload);
     show({ message: "Template created successfully", color: "success" });
     router.push({ name: "admin-app-engagements-templates-list" });
@@ -319,9 +319,10 @@ const onCreate = async () => {
 const _onCreate = async () => {
   try {
     isLoading.value = true;
+    await saveTemplateHtml();
+    template.style.code = template.subType || template.type;
     let payload = createPayload();
     deleteFromPayload(payload);
-    await saveTemplateHtml();
     let res = await AppEngagementsStore.createTemplate(payload);
     return res.data;
   } catch (error) {
