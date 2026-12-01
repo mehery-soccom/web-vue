@@ -135,7 +135,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  background-color: rgba(30, 30, 30, 0.94);
+  /* background-color: rgba(30, 30, 30, 0.94); */
   color: white;
   padding: 14px 16px;
   position: absolute;
@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
   width: 100%;
   /* max-width: 380px; */
   aspect-ratio: 9 / 16;
-  background-color: rgb(255, 255, 255);
+  /* background-color: rgb(255, 255, 255); */
   border-radius: 20px;
   position: relative;
   overflow: hidden;

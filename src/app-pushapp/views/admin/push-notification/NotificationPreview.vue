@@ -245,7 +245,7 @@ watch(
     <transition name="fade-slide">
       <div
         v-if="showNotification && template.type === 'styled'"
-        class="preview-wrapper"
+        class="preview-wrapperr"
         :style="{
           background: backgroundStyle,
           direction: template.style.align === 'right' ? 'rtl' : 'ltr',
@@ -595,7 +595,7 @@ watch(
   }
 }
 
-.preview-wrapper {
+.preview-wrapperr {
   z-index: 2;
   border-radius: 18px;
   width: 92%;

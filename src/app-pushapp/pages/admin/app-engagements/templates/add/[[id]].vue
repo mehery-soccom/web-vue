@@ -118,8 +118,13 @@ const catalogPages = ref([]);
 const previewMode = ref("template");
 const pageMarkerType = computed(() => PAGE_MARKER_TYPES[template.type]);
 const selectedPage = computed(() =>
-  pageMarkerType.value ? catalogPages.value.find((p) => p.code === template.style.page_id) : null
+  catalogPages.value.find((p) => p.code === template.style.page_id) || null
 );
+// Preview-only wallpaper for non-tooltip/inline templates (not part of saved HTML)
+const previewPageBgUrl = computed(() => {
+  if (pageMarkerType.value) return null;
+  return selectedPage.value?.screenshot?.mediaUrl || null;
+});
 
 const fetchCatalogPages = async () => {
   try {
@@ -135,7 +140,7 @@ const onMarkerSelect = (markerId) => {
 };
 
 watch(
-  pageMarkerType,
+  () => template.type,
   (type) => {
     if (type && !catalogPages.value.length) fetchCatalogPages();
   },
@@ -145,7 +150,7 @@ watch(
 watch(
   () => selectedPage.value?.code,
   (code) => {
-    previewMode.value = code ? "page" : "template";
+    if (pageMarkerType.value) previewMode.value = code ? "page" : "template";
   }
 );
 
@@ -599,14 +604,14 @@ defineExpose({ isPreStep, isValid, _onCreate, _onUpdate, saveTemplate });
 
       <!-- Preview Column -->
       <VCol v-if="!isPreStep" cols="12" md="4" style="margin-top: 13px;container-type: inline-size;">
-        <div v-if="selectedPage" class="d-flex justify-center mb-3">
+        <div v-if="pageMarkerType && selectedPage" class="d-flex justify-center mb-3">
           <VBtnToggle v-model="previewMode" density="compact" variant="outlined" color="primary" divided mandatory>
             <VBtn value="page" size="small" prepend-icon="tabler-photo">Page</VBtn>
             <VBtn value="template" size="small" prepend-icon="tabler-template">Template</VBtn>
           </VBtnToggle>
         </div>
         <div class="preview-stack">
-          <div v-if="selectedPage && previewMode === 'page'" class="d-flex justify-center">
+          <div v-if="pageMarkerType && selectedPage && previewMode === 'page'" class="d-flex justify-center">
             <PageMarkerPreview
               :page="selectedPage"
               :template="template"
@@ -616,10 +621,11 @@ defineExpose({ isPreStep, isValid, _onCreate, _onUpdate, saveTemplate });
               @select="onMarkerSelect"
             />
           </div>
-          <VRow :class="['row-block', { 'preview-hidden': selectedPage && previewMode === 'page' }]">
+          <VRow :class="['row-block', { 'preview-hidden': pageMarkerType && selectedPage && previewMode === 'page' }]">
             <v-col cols="12" class="d-flex justify-center pt-0">
               <NotificationPreviewApp
                 :template="templatePreview"
+                :page-bg-url="previewPageBgUrl"
                 ref="notificationPreviewRef"
               />
             </v-col>

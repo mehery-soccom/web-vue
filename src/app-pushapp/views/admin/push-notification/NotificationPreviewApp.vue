@@ -13,6 +13,21 @@ const props = defineProps({
     type: Object,
     default: {},
   },
+  // Preview-only page screenshot; not part of saved template HTML
+  pageBgUrl: {
+    type: String,
+    default: null,
+  },
+});
+
+// Encode spaces etc. so CSS/img src loads (e.g. "...832 deals.png")
+const safePageBgUrl = computed(() => {
+  if (!props.pageBgUrl) return null;
+  try {
+    return encodeURI(decodeURI(props.pageBgUrl));
+  } catch {
+    return encodeURI(props.pageBgUrl);
+  }
 });
 
 const showNotification = ref(false);
@@ -42,10 +57,16 @@ defineExpose({ RoadblockPreviewRef, BannerPreviewRef, PipPreviewRef, Bottomsheet
 </script>
 
 <template>
-  <div :class="['phone-frame-app', template.view.platform]">
+  <div :class="['phone-frame-app', template.view.platform, { 'has-page-bg': !!safePageBgUrl }]">
     <!-- Background -->
     <div :class="[template.view.platform + '-wallpaper']"></div>
-    <div class="ios-white-background"></div>
+    <img
+      v-if="safePageBgUrl"
+      class="page-bg-img"
+      :src="safePageBgUrl"
+      alt=""
+    />
+    <div class="ios-white-background" :class="{ 'page-bg-hidden': !!safePageBgUrl }"></div>
 
     <!-- Notch and Top Bar -->
     <div v-if="template.view.platform === 'ios'" class="notch-app"></div>
@@ -103,30 +124,50 @@ defineExpose({ RoadblockPreviewRef, BannerPreviewRef, PipPreviewRef, Bottomsheet
   align-items: center;
 }
 
-.ios-wallpaper {
-  position: absolute;
-  inset: 0;
-  background-color: #000;
-  // background-image: url("@app-pushapp/assets/images/pages/wallpaper_ios_1.png");
-  // background-size: cover;
-  // background-position: center;
-  z-index: 0;
-}
-
+.ios-wallpaper,
 .android-wallpaper {
   position: absolute;
   inset: 0;
   background-color: #000;
-  // background-image: url("@app-pushapp/assets/images/pages/wallpaper_android_1.png");
-  // background-size: cover;
-  // background-position: center;
   z-index: 0;
+}
+.page-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  z-index: 0;
+  pointer-events: none;
+}
+.phone-frame-app.has-page-bg {
+  /* Match catalog screenshot ratio (393×852) so cover fills the whole phone */
+  aspect-ratio: 393 / 852;
+  height: auto;
+}
+.phone-frame-app.has-page-bg .pop-up-dimensions {
+  position: absolute !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  transform: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: unset !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  z-index: 2;
 }
 .ios-white-background {
   position: absolute;
   inset: 0;
   background-color: white;
   z-index: 1;
+}
+.ios-white-background.page-bg-hidden {
+  display: none;
 }
 
 .notch-app {
@@ -204,7 +245,7 @@ defineExpose({ RoadblockPreviewRef, BannerPreviewRef, PipPreviewRef, Bottomsheet
   z-index: 2;
   border-radius: 18px;
   width: 92%;
-  background-color: rgba(30, 30, 30, 0.94);
+  //background-color: rgba(30, 30, 30, 0.94);
   color: white;
   padding: 14px 16px;
   display: flex;

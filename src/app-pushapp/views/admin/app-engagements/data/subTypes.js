@@ -385,10 +385,21 @@ export const SUB_TYPES = [
     type: "roadblock",
     form: {
       fields: [
+        {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
         // { id: "road-title", name: "", path: "style.title", type: "text", label: "Title", placeholder: "Enter title", required: true, readonly: false, defaultValue: null },
         {
-          id: "road-width",
-          name: "",
+          id: "road-width",          name: "",
           path: "style.width",
           type: "select",
           label: "Select width",
@@ -656,8 +667,19 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
-          id: "road-img-width",
+          id: "page-select",
           name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
+          id: "road-img-width",          name: "",
           path: "style.width",
           type: "select",
           label: "Select width",
@@ -928,8 +950,19 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
-          id: "road-vid-width",
+          id: "page-select",
           name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
+          id: "road-vid-width",          name: "",
           path: "style.width",
           type: "select",
           label: "Select width",
@@ -1202,10 +1235,21 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
           id: "road-car-width",
           name: "",
-          path: "style.width",
-          type: "select",
+          path: "style.width",          type: "select",
           label: "Select width",
           optionsPath: WIDTH_SIZES,
           placeholder: "",
@@ -1485,6 +1529,18 @@ export const SUB_TYPES = [
     type: "roadblock",
     form: {
       fields: [
+        {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
         {
           id: "road-car-width",
           name: "",
@@ -1772,6 +1828,18 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
           id: "road-img-image",
           name: "",
           path: "style.bg_image_url",
@@ -1967,6 +2035,18 @@ export const SUB_TYPES = [
     type: "banner",
     form: {
       fields: [
+        {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
         {
           id: "road-img-image",
           name: "",
@@ -2188,6 +2268,18 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
           id: "road-img-image",
           name: "",
           path: "style.bg_image_url",
@@ -2399,6 +2491,18 @@ export const SUB_TYPES = [
     type: "banner",
     form: {
       fields: [
+        {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
         {
           id: "road-img-image",
           name: "",
@@ -2636,6 +2740,18 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
           id: "road-car-width",
           name: "",
           path: "style.horizontal_align",
@@ -2789,6 +2905,18 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
           id: "road-car-width",
           name: "",
           path: "style.horizontal_align",
@@ -2941,6 +3069,18 @@ export const SUB_TYPES = [
     type: "bottom-sheet",
     form: {
       fields: [
+        {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
         {
           id: "road-bg-color",
           name: "",
@@ -3188,6 +3328,18 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
           id: "road-img-bg-color",
           name: "",
           path: "style.bg_color",
@@ -3433,6 +3585,18 @@ export const SUB_TYPES = [
     type: "bottom-sheet",
     form: {
       fields: [
+        {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
         {
           id: "road-vid-bg-color",
           name: "",
@@ -3852,6 +4016,18 @@ export const SUB_TYPES = [
     form: {
       fields: [
         {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
+        {
           id: "road-car-width",
           name: "",
           path: "style.horizontal_align",
@@ -3949,6 +4125,18 @@ export const SUB_TYPES = [
     type: "floater",
     form: {
       fields: [
+        {
+          id: "page-select",
+          name: "",
+          path: "style.page_id",
+          type: "selectPage",
+          label: "Page",
+          placeholder: "Select page",
+          cols: 12,
+          required: false,
+          readonly: false,
+          defaultValue: null,
+        },
         {
           id: "road-car-width",
           name: "",

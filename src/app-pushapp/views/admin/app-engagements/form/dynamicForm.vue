@@ -44,7 +44,12 @@ const placeholders = ref([]);
 const markerType = computed(() => PAGE_MARKER_TYPES[props.formData.type])
 const pageMarkersOf = (page) =>
   (page?.screenshot?.markers || []).filter(m => m.type === markerType.value)
-const filteredPages = computed(() => props.pages.filter(p => pageMarkersOf(p).length))
+const filteredPages = computed(() => {
+  // Tooltip/inline: only pages that have matching markers
+  if (markerType.value) return props.pages.filter(p => pageMarkersOf(p).length)
+  // Other templates: any page with a screenshot URL (preview background only)
+  return props.pages.filter(p => p?.screenshot?.mediaUrl)
+})
 const selectedPage = computed(() => props.pages.find(p => p.code === get(local, 'style.page_id')))
 const filteredPlaceholders = computed(() => {
   if (selectedPage.value) {
@@ -58,7 +63,7 @@ const filteredPlaceholders = computed(() => {
 })
 
 watch(selectedPage, (page) => {
-  if (!page) return;
+  if (!page || !markerType.value) return;
   const current = get(local, 'style.placeholder_id');
   if (current && !pageMarkersOf(page).some(m => m.id === current)) set(local, 'style.placeholder_id', null);
 });
