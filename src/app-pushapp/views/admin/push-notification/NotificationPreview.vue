@@ -40,6 +40,22 @@ const isSimpleLikePreview = computed(
   () => props.template.type === "simple" || isTimerTemplate.value
 );
 
+const getLineStyle = (line) => {
+  const style = props.template.style || {};
+  const textStyles =
+    style[`line${line}_text_styles`] ||
+    style[`line${line}_font_text_styles`] ||
+    [];
+  const fontSize = style[`line${line}_font_size`];
+  return {
+    color: style[`line${line}_font_color`] || undefined,
+    fontSize: fontSize ? `${fontSize}px` : undefined,
+    fontWeight: textStyles.includes("bold") ? "bold" : "normal",
+    fontStyle: textStyles.includes("italic") ? "italic" : "normal",
+    textDecoration: textStyles.includes("underline") ? "underline" : "none",
+  };
+};
+
 const parseTimerEnd = (value) => {
   if (value == null || value === "") return null;
   if (value instanceof Date) return value.getTime();
@@ -207,24 +223,7 @@ watch(
               />
               <div class="notification-text">
                 <div class="notification-title-time">
-                  <div
-                    class="title"
-                    :style="{
-                      color: template.style.line1_font_color || undefined,
-                      fontSize: template.style.line1_font_size
-                        ? template.style.line1_font_size + 'px'
-                        : undefined,
-                      fontWeight: template.style.line1_text_styles?.includes('bold')
-                        ? 'bold'
-                        : undefined,
-                      fontStyle: template.style.line1_text_styles?.includes('italic')
-                        ? 'italic'
-                        : undefined,
-                      textDecoration: template.style.line1_text_styles?.includes('underline')
-                        ? 'underline'
-                        : undefined,
-                    }"
-                  >
+                  <div class="title timer-line" :style="getLineStyle(1)">
                     {{
                       (
                         _bind(template.style.line_1) || "Your line 1 comes here"
@@ -237,23 +236,8 @@ watch(
                 </div>
                 <div class="notification-message-previ">
                   <div
-                    class="message"
-                    :style="{
-                      maxWidth: '205px',
-                      color: template.style.line2_font_color || undefined,
-                      fontSize: template.style.line2_font_size
-                        ? template.style.line2_font_size + 'px'
-                        : undefined,
-                      fontWeight: template.style.line2_text_styles?.includes('bold')
-                        ? 'bold'
-                        : undefined,
-                      fontStyle: template.style.line2_text_styles?.includes('italic')
-                        ? 'italic'
-                        : undefined,
-                      textDecoration: template.style.line2_text_styles?.includes('underline')
-                        ? 'underline'
-                        : undefined,
-                    }"
+                    class="message timer-line"
+                    :style="{ maxWidth: '205px', ...getLineStyle(2) }"
                   >
                     {{
                       (
@@ -279,22 +263,8 @@ watch(
                 </div>
                 <div
                   v-if="template.view.mode === 'expand'"
-                  class="message timer-line3"
-                  :style="{
-                    color: template.style.line3_font_color || undefined,
-                    fontSize: template.style.line3_font_size
-                      ? template.style.line3_font_size + 'px'
-                      : undefined,
-                    fontWeight: template.style.line3_text_styles?.includes('bold')
-                      ? 'bold'
-                      : undefined,
-                    fontStyle: template.style.line3_text_styles?.includes('italic')
-                      ? 'italic'
-                      : undefined,
-                    textDecoration: template.style.line3_text_styles?.includes('underline')
-                      ? 'underline'
-                      : undefined,
-                  }"
+                  class="message timer-line timer-line3"
+                  :style="getLineStyle(3)"
                 >
                   {{
                     (
@@ -724,6 +694,10 @@ watch(
 
     .notification-text .title {
       max-width: 190px;
+    }
+
+    .timer-line {
+      color: inherit;
     }
 
     .timer-line3 {
