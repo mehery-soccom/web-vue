@@ -5,6 +5,9 @@ import { usePushNotification } from "@app-pushapp/views/admin/push-notification/
 import { usePushNotificationStore } from "@app-pushapp/views/admin/push-notification/usePushNotificationStore";
 import { useMetaStore } from "@/app-pushapp/views/common/useMetaStore";
 import { useProfileVariables } from "@app-pushapp/views/admin/push-notification/useProfileVariables";
+import AppDateTimePicker from "@/app-pushapp/@core/components/app-form-elements/AppDateTimePicker.vue";
+import MyAddButton from "@/@common/components/vuexy/MyAddButton.vue";
+import MyColorPicker from "@/@common/components/vuexy/MyColorPicker.vue";
 const { show } = inject("snackbar");
 import { useLibraryStore } from "@/app-pushapp/views/config/library/useLibraryStore";
 
@@ -81,9 +84,21 @@ const template = reactive({
     bg_color_gradient_dir: null,
     progress_color: "",
     align: "left",
+    button1_bg_color: "#fffffe00",
+    button1_font_color: "#000001",
+    button2_bg_color: "#fffffe00",
+    button2_font_color: "#000001",
+    button3_bg_color: "#fffffe00",
+    button3_font_color: "#000001",
+    timer_end_time: null,
+    timer_color: "#000001",
+    timer_bg_color: "#fffffe",
   },
   model: {
     data: {},
+  },
+  options: {
+    buttons: [],
   },
 });
 const view = ref({
@@ -92,6 +107,12 @@ const view = ref({
   appearance: "light",
 });
 const buttonGroupValue = ref({});
+const isTimerTemplate = computed(
+  () => template.type === "styled" && template.subType === "timer"
+);
+const isSimpleLikeTemplate = computed(
+  () => template.type === "simple" || isTimerTemplate.value
+);
 const buttonGroupFields = computed(() => {
   if (template.style.category) {
     return (
@@ -111,7 +132,7 @@ const templatePreview = computed(() => {
     view: view.value,
     ...template,
     options: {
-      buttons: buttonGroupFields.value,
+      buttons: isTimerTemplate.value ? template.options?.buttons || [] : buttonGroupFields.value,
     },
     // model: {
     //   data,
@@ -146,6 +167,9 @@ onMounted(async () => {
           //   data: {}
           // },
         });
+        applyTimerEndFromApi(template.style);
+        if (!template.options) template.options = { buttons: [] };
+        if (!Array.isArray(template.options.buttons)) template.options.buttons = [];
         console.log("add", JSON.parse(JSON.stringify(template)), JSON.parse(JSON.stringify(_template)), template.style.image_url, typeof(template.style.image_url))
         if (template.type === "simple") {
           if (typeof template.style.image_url === "string") template.style.image_url = [template.style.image_url];
@@ -176,6 +200,9 @@ onMounted(async () => {
             //   data: {},
             // },
           });
+          applyTimerEndFromApi(template.style);
+          if (!template.options) template.options = { buttons: [] };
+          if (!Array.isArray(template.options.buttons)) template.options.buttons = [];
           template.desc = "";
           template.code = "";
           delete template._id;
@@ -206,6 +233,36 @@ const normalizeUrl = (v) => {
   return v.code || v.value || null;
 };
 
+/** Flatpickr display "Y-m-d H:i" ↔ backend unix ms timestamp */
+const pad2 = (n) => String(n).padStart(2, "0");
+const normalizeTimerTs = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  // seconds → ms if clearly not already ms
+  return n < 1e12 ? n * 1000 : n;
+};
+const timerEndToDisplay = (value) => {
+  if (value == null || value === "") return null;
+  if (typeof value === "string" && value.includes("-") && value.includes(" ")) return value;
+  const ms = normalizeTimerTs(value);
+  if (ms == null) return null;
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+const timerEndToTimestamp = (value) => {
+  if (value == null || value === "") return null;
+  if (typeof value === "number" && Number.isFinite(value)) return normalizeTimerTs(value);
+  const raw = String(value).trim();
+  if (/^\d+$/.test(raw)) return normalizeTimerTs(raw);
+  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const ms = new Date(normalized).getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+const applyTimerEndFromApi = (style = {}) => {
+  if (style.timer_end_time != null) style.timer_end_time = timerEndToDisplay(style.timer_end_time);
+};
+
 const onCreate = async () => {
   let validationResult = await formRef.value.validate();
 
@@ -230,20 +287,19 @@ const onCreate = async () => {
     delete template.updatedAt;
     delete template._id;
     delete template.__v;
+    if (!!template.style.notification_url && typeof template.style.notification_url != "string") {
+      template.style.notification_url = template.style.notification_url.code;
+    }
+
     if (template.type === "simple") {
       const imageUrl = Array.isArray(template.style.image_url) && template.style.image_url.length === 1
         ? template.style.image_url[0] || "" : template.style.image_url;
-      if(!!template.style.notification_url && typeof template.style.notification_url != "string") {
-        const url = template.style.notification_url.code;
-        template.style.notification_url = url;
-      }
-      if(!template.style.category && Array.isArray(imageUrl)) template.style.category = 'CAROUSEL_CATEGORY';
+      if (!template.style.category && Array.isArray(imageUrl)) template.style.category = 'CAROUSEL_CATEGORY';
       payload = {
         ...template,
         style: {
           ...template.style,
           image_url: imageUrl,
-
         },
         options: {
           ...(template.options || {}),
@@ -254,20 +310,24 @@ const onCreate = async () => {
           })),
         },
         profileVarMap: buildProfileVarMap(template.style),
-        // model: {
-        //   ...(template.model || {}),
-        //   data,
-        // },
+      };
+    } else if (isTimerTemplate.value) {
+      payload = {
+        ...template,
+        style: {
+          ...template.style,
+          timer_end_time: timerEndToTimestamp(template.style.timer_end_time),
+        },
+        options: {
+          buttons: template.options?.buttons || [],
+        },
+        profileVarMap: buildProfileVarMap(template.style),
       };
     } else {
       payload = {
         ...template,
         options: {},
         profileVarMap: buildProfileVarMap(template.style),
-        // model: {
-        //   ...(template.model || {}),
-        //   data,
-        // },
       };
     }
 
@@ -297,31 +357,49 @@ const onUpdate = async () => {
   try {
     isLoading.value = true;
 
-    const imageUrl = template.type === "simple" && Array.isArray(template.style.image_url) && template.style.image_url.length === 1
-        ? template.style.image_url[0] || "" : template.style.image_url;
-    if(!!template.style.notification_url && typeof template.style.notification_url != "string") {
-        const url = template.style.notification_url.code;
-        template.style.notification_url = url;
+    if (!!template.style.notification_url && typeof template.style.notification_url != "string") {
+      template.style.notification_url = template.style.notification_url.code;
     }
-    if(!template.style.category && Array.isArray(imageUrl)) template.style.category = 'CAROUSEL_CATEGORY';
 
-    let payload = {
+    let payload;
+    if (template.type === "simple") {
+      const imageUrl = Array.isArray(template.style.image_url) && template.style.image_url.length === 1
+        ? template.style.image_url[0] || "" : template.style.image_url;
+      if (!template.style.category && Array.isArray(imageUrl)) template.style.category = 'CAROUSEL_CATEGORY';
+      payload = {
         ...template,
         style: {
           ...template.style,
           image_url: imageUrl,
         },
-        options: template.type === "simple"
-          ? {
-              ...(template.options || {}),
-              buttons: buttonGroupFields.value.map((b) => ({
-                button_id: b.id,
-                button_text: b.text,
-                button_url: normalizeUrl(buttonGroupValue.value[b.text]),
-              })),
-            }
-          : {},
+        options: {
+          ...(template.options || {}),
+          buttons: buttonGroupFields.value.map((b) => ({
+            button_id: b.id,
+            button_text: b.text,
+            button_url: normalizeUrl(buttonGroupValue.value[b.text]),
+          })),
+        },
         profileVarMap: buildProfileVarMap(template.style),
+      };
+    } else if (isTimerTemplate.value) {
+      payload = {
+        ...template,
+        style: {
+          ...template.style,
+          timer_end_time: timerEndToTimestamp(template.style.timer_end_time),
+        },
+        options: {
+          buttons: template.options?.buttons || [],
+        },
+        profileVarMap: buildProfileVarMap(template.style),
+      };
+    } else {
+      payload = {
+        ...template,
+        options: {},
+        profileVarMap: buildProfileVarMap(template.style),
+      };
     }
 
     await pushNotificationStore.updateTemplate(template._id, payload);
@@ -427,7 +505,10 @@ watch(
                       <AppSelect
                         v-if="template.type === 'styled'"
                         v-model="template.subType"
-                        :items="[{ label: 'Delivery', value: 'delivery' }]"
+                        :items="[
+                          { label: 'Delivery', value: 'delivery' },
+                          { label: 'Timer', value: 'timer' },
+                        ]"
                         label="Sub Type"
                         placeholder="Select Sub Type"
                         item-title="label"
@@ -449,34 +530,117 @@ watch(
 
                     <VDivider class="mt-4" />
 
-                    <!-- Simple Template Fields -->
-                    <template v-if="template.type === 'simple'">
-                      <VCol cols="12" md="12">
-                        <AppTextSuggestion
-                          v-model="template.style.title"
-                          :label="`Title (${template.style.title.length}/50 Characters)`"
-                          placeholder="Enter Notification Title"
-                          :rules="[required, max50]"
-                          prepend-inner-icon="mdi-format-title"
-                          :suggestions="template.model"
-                          :extra-suggestions="profileSuggestions"
-                        />
-                      </VCol>
+                    <!-- Simple / Timer Template Fields -->
+                    <template v-if="isSimpleLikeTemplate">
+                      <template v-if="isTimerTemplate">
+                        <template v-for="line in [1, 2, 3]" :key="'timer-line-' + line">
+                          <VCol cols="12">
+                            <VRow no-gutters align="end">
+                              <VCol cols="11">
+                                <AppTextSuggestion
+                                  v-model="template.style[`line_${line}`]"
+                                  :label="`Line ${line} Text`"
+                                  class="mb-1"
+                                  placeholder="Enter text for this line"
+                                  prepend-inner-icon="mdi-text"
+                                  density="compact"
+                                  :suggestions="template.model"
+                                  :extra-suggestions="profileSuggestions"
+                                />
+                              </VCol>
+                              <VCol
+                                cols="1"
+                                class="d-flex align-center justify-end"
+                              >
+                                <VBtn
+                                  icon
+                                  variant="text"
+                                  @click="toggleLine(line)"
+                                >
+                                  <VIcon>{{
+                                    lineOpen[line]
+                                      ? "mdi-chevron-up"
+                                      : "mdi-pencil"
+                                  }}</VIcon>
+                                </VBtn>
+                              </VCol>
+                            </VRow>
 
-                      <VCol cols="12">
-                        <AppTextSuggestion
-                          v-model="template.style.message"
-                          :label="`Message (${template.style.message.length}/120 Characters)`"
-                          placeholder="Enter Message"
-                          :rules="[required, max120]"
-                          prepend-inner-icon="mdi-message-text"
-                          type="textarea"
-                          :suggestions="template.model"
-                          :extra-suggestions="profileSuggestions"
-                        />
-                      </VCol>
+                            <VExpandTransition>
+                              <div v-show="lineOpen[line]">
+                                <VRow dense class="mt-1">
+                                  <VCol cols="12" md="4">
+                                    <AppSelect
+                                      v-model="
+                                        template.style[`line${line}_font_size`]
+                                      "
+                                      :items="FONT_SIZES"
+                                      prepend-inner-icon="mdi-format-size"
+                                      placeholder="Font Size"
+                                    />
+                                  </VCol>
+                                  <VCol cols="12" md="4">
+                                    <MyColorPicker
+                                      v-model="
+                                        template.style[`line${line}_font_color`]
+                                      "
+                                      placeholder="Font Color"
+                                    />
+                                  </VCol>
+                                  <VCol cols="12" md="4">
+                                    <VBtnToggle
+                                      v-model="
+                                        template.style[`line${line}_text_styles`]
+                                      "
+                                      multiple
+                                      variant="outlined"
+                                      class="text-style-toggle"
+                                    >
+                                      <VBtn color="primary" value="bold" icon
+                                        ><VIcon>mdi-format-bold</VIcon></VBtn
+                                      >
+                                      <VBtn color="primary" value="italic" icon
+                                        ><VIcon>mdi-format-italic</VIcon></VBtn
+                                      >
+                                      <VBtn color="primary" value="underline" icon
+                                        ><VIcon>mdi-format-underline</VIcon></VBtn
+                                      >
+                                    </VBtnToggle>
+                                  </VCol>
+                                </VRow>
+                              </div>
+                            </VExpandTransition>
+                          </VCol>
+                        </template>
+                      </template>
+                      <template v-else>
+                        <VCol cols="12" md="12">
+                          <AppTextSuggestion
+                            v-model="template.style.title"
+                            :label="`Title (${template.style.title.length}/50 Characters)`"
+                            placeholder="Enter Notification Title"
+                            :rules="[required, max50]"
+                            prepend-inner-icon="mdi-format-title"
+                            :suggestions="template.model"
+                            :extra-suggestions="profileSuggestions"
+                          />
+                        </VCol>
 
-                      <VCol cols="12">
+                        <VCol cols="12">
+                          <AppTextSuggestion
+                            v-model="template.style.message"
+                            :label="`Message (${template.style.message.length}/120 Characters)`"
+                            placeholder="Enter Message"
+                            :rules="[required, max120]"
+                            prepend-inner-icon="mdi-message-text"
+                            type="textarea"
+                            :suggestions="template.model"
+                            :extra-suggestions="profileSuggestions"
+                          />
+                        </VCol>
+                      </template>
+
+                      <VCol v-if="template.type === 'simple'" cols="12">
                         <div v-for="(img, index) in template.style.image_url">
                           <div style="margin-bottom: 20px;">
                             <MyFileInputUpload
@@ -494,66 +658,137 @@ watch(
                         <VBtn v-if="template.style.image_url.length > 1" @click="template.style.image_url.pop()" color="error" style="margin-left: 1rem;">
                           Remove Image
                         </VBtn>
-                        <!-- <MyFileInputUpload
-                          v-model="template.style.image_url"
-                          label="Upload Image" :max-size="10240"
-                        /> -->
                       </VCol>
 
-                      <VCol cols="12">
-                        <AppCombobox
-                          v-model="template.style.notification_url"
-                          :label="'Notification URL'"
-                          placeholder="Enter URL"
-                          :rules="[urlRule]"
-                          prepend-inner-icon="mdi-link"
-                          :items="optionsPath || []"
-                          :clearable=true item-title="code" item-value="code"
+                      <template v-if="isTimerTemplate">
+                        <VCol cols="12" md="4">
+                          <AppDateTimePicker
+                            v-model="template.style.timer_end_time"
+                            label="Countdown ends at"
+                            placeholder="Select date & time"
+                            :config="{
+                              enableTime: true,
+                              time_24hr: true,
+                              dateFormat: 'Y-m-d H:i',
+                              minDate: 'today',
+                            }"
+                            :rules="[required]"
+                            prepend-inner-icon="mdi-timer-outline"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="4">
+                          <MyColorPicker
+                            v-model="template.style.timer_color"
+                            label="Timer Color"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="4">
+                          <MyColorPicker
+                            v-model="template.style.timer_bg_color"
+                            label="Timer Background Color"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="4">
+                          <MyColorPicker
+                            v-model="template.style.bg_color"
+                            label="Background Color"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="8">
+                          <AppCombobox
+                            v-model="template.style.notification_url"
+                            :label="'Notification URL'"
+                            placeholder="Enter URL"
+                            :rules="[urlRule]"
+                            prepend-inner-icon="mdi-link"
+                            :items="optionsPath || []"
+                            :clearable="true"
+                            item-title="code"
+                            item-value="code"
+                          >
+                            <template #item="{ props, item }">
+                              <VListItem v-bind="props">
+                                <VListItemSubtitle class="ml-auto text-xs text-gray-500">
+                                  <span v-if="item.raw?.label">
+                                    Name : {{ item.raw?.label }}
+                                  </span>
+                                </VListItemSubtitle>
+                              </VListItem>
+                            </template>
+                          </AppCombobox>
+                        </VCol>
+                        <VCol cols="12">
+                          <MyAddButton
+                            v-model="template.options.buttons"
+                            :style-data="template.style"
+                            label="Buttons"
+                            :max="3"
+                            combobox
+                            button-size
+                          />
+                        </VCol>
+                      </template>
+
+                      <template v-else>
+                        <VCol cols="12">
+                          <AppCombobox
+                            v-model="template.style.notification_url"
+                            :label="'Notification URL'"
+                            placeholder="Enter URL"
+                            :rules="[urlRule]"
+                            prepend-inner-icon="mdi-link"
+                            :items="optionsPath || []"
+                            :clearable="true"
+                            item-title="code"
+                            item-value="code"
+                          >
+                            <template #item="{ props, item }">
+                              <VListItem v-bind="props">
+                                <VListItemSubtitle class="ml-auto text-xs text-gray-500">
+                                  <span v-if="item.raw?.label">
+                                    Name : {{ item.raw?.label }}
+                                  </span>
+                                </VListItemSubtitle>
+                              </VListItem>
+                            </template>
+                          </AppCombobox>
+                        </VCol>
+
+                        <VCol cols="12" md="6">
+                          <AppSelect
+                            v-model="template.style.category"
+                            :items="pushNotificationStore.buttonGroupList"
+                            label="CTA Group"
+                            placeholder="Select Button Group"
+                            item-title="label"
+                            item-value="value"
+                            clearable
+                            prepend-inner-icon="mdi-gesture-tap-button"
+                          />
+                        </VCol>
+
+                        <VCol
+                          v-for="b in buttonGroupFields"
+                          :key="b.text"
+                          cols="12"
                         >
-                          <template #item="{ props, item }">
-                            <VListItem v-bind="props">
-                              <VListItemSubtitle class="ml-auto text-xs text-gray-500">
-                                <span v-if="item.raw?.label">
-                                  Name : {{ item.raw?.label }}
-                                </span>
-                              </VListItemSubtitle>
-                            </VListItem>
-                          </template>
-                        </AppCombobox>
-                      </VCol>
-
-                      <VCol cols="12" md="6">
-                        <AppSelect
-                          v-model="template.style.category"
-                          :items="pushNotificationStore.buttonGroupList"
-                          label="CTA Group"
-                          placeholder="Select Button Group"
-                          item-title="label"
-                          item-value="value"
-                          clearable
-                          prepend-inner-icon="mdi-gesture-tap-button"
-                        />
-                      </VCol>
-
-                      <VCol
-                        v-for="b in buttonGroupFields"
-                        :key="b.text"
-                        cols="12"
-                      >
-                        <AppCombobox
-                          v-model="buttonGroupValue[b.text]"
-                          :label="'Button > ' + b.text"
-                          placeholder="Enter URL"
-                          :rules="[urlRequired, urlRule]"
-                          prepend-inner-icon="mdi-link"
-                          :items="optionsPath || []"
-                          :clearable=true item-title="code" item-value="code"
-                        />
-                      </VCol>
+                          <AppCombobox
+                            v-model="buttonGroupValue[b.text]"
+                            :label="'Button > ' + b.text"
+                            placeholder="Enter URL"
+                            :rules="[urlRequired, urlRule]"
+                            prepend-inner-icon="mdi-link"
+                            :items="optionsPath || []"
+                            :clearable="true"
+                            item-title="code"
+                            item-value="code"
+                          />
+                        </VCol>
+                      </template>
                     </template>
 
-                    <!-- Styled Template Fields -->
-                    <template v-else>
+                    <!-- Styled Delivery Template Fields -->
+                    <template v-else-if="template.type === 'styled'">
                       <template v-for="line in [1, 2, 3]" :key="line">
                         <VCol cols="12">
                           <VRow no-gutters align="end">

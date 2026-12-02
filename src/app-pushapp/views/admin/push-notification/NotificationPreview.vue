@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { usePushNotification } from "@app-pushapp/views/admin/push-notification/usePushNotification";
 
 const props = defineProps({
@@ -29,10 +29,51 @@ const backgroundStyle = computed(() => {
   return r;
 });
 const currentSlide = ref(0);
+const countdownText = ref("00:00:00");
 let interval = null;
+let countdownInterval = null;
+
+const isTimerTemplate = computed(
+  () => props.template.type === "styled" && props.template.subType === "timer"
+);
+const isSimpleLikePreview = computed(
+  () => props.template.type === "simple" || isTimerTemplate.value
+);
+
+const parseTimerEnd = (value) => {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) return value.getTime();
+  // Backend may send unix seconds or ms
+  if (typeof value === "number" || /^\d+$/.test(String(value).trim())) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return n < 1e12 ? n * 1000 : n;
+  }
+  const raw = String(value).trim();
+  // Flatpickr "Y-m-d H:i" → treat as local time
+  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const ms = new Date(normalized).getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+
+const updateCountdown = () => {
+  const endMs = parseTimerEnd(props.template.style?.timer_end_time);
+  if (endMs == null) {
+    countdownText.value = "00:00:00";
+    return;
+  }
+  const diff = Math.max(0, endMs - Date.now());
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  countdownText.value = [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+};
+
 onMounted(() => {
   initClock();
   loadNotification();
+  updateCountdown();
+  countdownInterval = setInterval(updateCountdown, 1000);
   if(Array.isArray(props.template.style.image_url)){
     interval = setInterval(() => {
       currentSlide.value = (currentSlide.value + 1) % props.template.style.image_url.length;
@@ -43,7 +84,13 @@ onMounted(() => {
 onUnmounted(() => {
   clearInterval(interval);
   clearInterval(intervalId.value);
+  clearInterval(countdownInterval);
 });
+
+watch(
+  () => props.template.style?.timer_end_time,
+  () => updateCountdown()
+);
 
 const initClock = () => {
   updateClock();
@@ -78,8 +125,9 @@ function getValueByPath(obj, path) {
 }
 
 function _bind(template) {
+  if (!template) return "";
   const data = props.template?.model || {};
-  return template.replace(
+  return String(template).replace(
     /{{\s*([\w]+)\.([\w$.]+)\s*}}/g,
     (_, prefix, path) => {
       const fullPath = `${prefix}.${path}`;
@@ -136,115 +184,263 @@ watch(
       <div class="clock">{{ currentTime }}</div>
     </div>
 
-    <!-- Notification Preview -->
+    <!-- Notification Preview (Simple + Styled Timer) -->
     <transition name="fade-slide">
       <div
-        v-if="showNotification && template.type === 'simple'"
-        :class="['notification-preview', template.view.platform]"
+        v-if="showNotification && isSimpleLikePreview"
+        :class="[
+          'notification-preview',
+          template.view.platform,
+          { 'notification-preview--timer': isTimerTemplate },
+        ]"
+        :style="isTimerTemplate ? { backgroundColor: template.style.bg_color || '#1B2A4A' } : {}"
       >
         <div :class="[template.view.platform + '-content']">
-          <div class="notification-header">
-            <img
-              v-if="template.style.logo_url || templateConfig.logo_url"
-              :src="template.style.logo_url || templateConfig.logo_url"
-              class="notification-image"
-              alt="logo"
-            />
-            <div class="notification-text">
-              <div class="notification-title-time">
-                <div class="title">
-                  {{
-                    (
-                      _bind(template.style.title) || "Your title comes here"
-                    ).slice(0, 40)
-                  }}{{
-                    (_bind(template.style.title) || "").length > 40 ? "..." : ""
-                  }}
+          <!-- Timer preview: line_1 / line_2 (+ line_3 on expand) -->
+          <template v-if="isTimerTemplate">
+            <div class="notification-header">
+              <img
+                v-if="template.style.logo_url || templateConfig.logo_url"
+                :src="template.style.logo_url || templateConfig.logo_url"
+                class="notification-image notification-image--sm"
+                alt="logo"
+              />
+              <div class="notification-text">
+                <div class="notification-title-time">
+                  <div
+                    class="title"
+                    :style="{
+                      color: template.style.line1_font_color || undefined,
+                      fontSize: template.style.line1_font_size
+                        ? template.style.line1_font_size + 'px'
+                        : undefined,
+                      fontWeight: template.style.line1_text_styles?.includes('bold')
+                        ? 'bold'
+                        : undefined,
+                      fontStyle: template.style.line1_text_styles?.includes('italic')
+                        ? 'italic'
+                        : undefined,
+                      textDecoration: template.style.line1_text_styles?.includes('underline')
+                        ? 'underline'
+                        : undefined,
+                    }"
+                  >
+                    {{
+                      (
+                        _bind(template.style.line_1) || "Your line 1 comes here"
+                      ).slice(0, 40)
+                    }}{{
+                      (_bind(template.style.line_1) || "").length > 40 ? "..." : ""
+                    }}
+                  </div>
+                  <div class="notification-time">now</div>
                 </div>
-                <div class="notification-time">now</div>
-              </div>
-              <div class="notification-message-previ">
+                <div class="notification-message-previ">
+                  <div
+                    class="message"
+                    :style="{
+                      maxWidth: '205px',
+                      color: template.style.line2_font_color || undefined,
+                      fontSize: template.style.line2_font_size
+                        ? template.style.line2_font_size + 'px'
+                        : undefined,
+                      fontWeight: template.style.line2_text_styles?.includes('bold')
+                        ? 'bold'
+                        : undefined,
+                      fontStyle: template.style.line2_text_styles?.includes('italic')
+                        ? 'italic'
+                        : undefined,
+                      textDecoration: template.style.line2_text_styles?.includes('underline')
+                        ? 'underline'
+                        : undefined,
+                    }"
+                  >
+                    {{
+                      (
+                        _bind(template.style.line_2) || "Your line 2 comes here"
+                      ).slice(0, 90)
+                    }}{{
+                      (_bind(template.style.line_2) || "").length > 90
+                        ? "..."
+                        : ""
+                    }}
+                  </div>
+                  <div class="notification-previ">
+                    <div
+                      class="notification-timer-box"
+                      :style="{
+                        color: template.style.timer_color || '#FF2D7B',
+                        backgroundColor: template.style.timer_bg_color || '#FFD6E7',
+                      }"
+                    >
+                      {{ countdownText }}
+                    </div>
+                  </div>
+                </div>
                 <div
-                  class="message"
-                  :style="
-                    template.view.mode === 'collapse' ? 'max-width:205px' : ''
-                  "
+                  v-if="template.view.mode === 'expand'"
+                  class="message timer-line3"
+                  :style="{
+                    color: template.style.line3_font_color || undefined,
+                    fontSize: template.style.line3_font_size
+                      ? template.style.line3_font_size + 'px'
+                      : undefined,
+                    fontWeight: template.style.line3_text_styles?.includes('bold')
+                      ? 'bold'
+                      : undefined,
+                    fontStyle: template.style.line3_text_styles?.includes('italic')
+                      ? 'italic'
+                      : undefined,
+                    textDecoration: template.style.line3_text_styles?.includes('underline')
+                      ? 'underline'
+                      : undefined,
+                  }"
                 >
                   {{
                     (
-                      _bind(template.style.message) || "Your message comes here"
-                    ).slice(0, 90)
+                      _bind(template.style.line_3) || "Your line 3 comes here"
+                    ).slice(0, 120)
                   }}{{
-                    (_bind(template.style.message) || "").length > 90
+                    (_bind(template.style.line_3) || "").length > 120
                       ? "..."
                       : ""
                   }}
                 </div>
+              </div>
+            </div>
 
-                <div class="notification-previ">
-                  <img
-                    v-if="
-                      template.style.image_url &&
-                      template.view.mode === 'collapse'
+            <div
+              v-if="
+                ((template.view.platform === 'ios' &&
+                  template.view.mode === 'expand') ||
+                  template.view.platform === 'android') &&
+                template.options?.buttons?.length
+              "
+              class="expanded-content expanded-content--timer"
+            >
+              <div class="expanded-actions expanded-actions--timer">
+                <button
+                  v-for="(item, idx) in template.options.buttons"
+                  :key="item.label || item.text || idx"
+                  class="cta-button cta-button--timer"
+                  :style="{
+                    color: template.style[`button${idx + 1}_font_color`] || undefined,
+                    backgroundColor:
+                      template.style[`button${idx + 1}_bg_color`] || 'transparent',
+                    fontSize: template.style[`button${idx + 1}_font_size`]
+                      ? `${template.style[`button${idx + 1}_font_size`]}px`
+                      : undefined,
+                  }"
+                >
+                  {{ item.label || item.text }}
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <!-- Simple preview -->
+          <template v-else>
+            <div class="notification-header">
+              <img
+                v-if="template.style.logo_url || templateConfig.logo_url"
+                :src="template.style.logo_url || templateConfig.logo_url"
+                class="notification-image"
+                alt="logo"
+              />
+              <div class="notification-text">
+                <div class="notification-title-time">
+                  <div class="title">
+                    {{
+                      (
+                        _bind(template.style.title) || "Your title comes here"
+                      ).slice(0, 40)
+                    }}{{
+                      (_bind(template.style.title) || "").length > 40 ? "..." : ""
+                    }}
+                  </div>
+                  <div class="notification-time">now</div>
+                </div>
+                <div class="notification-message-previ">
+                  <div
+                    class="message"
+                    :style="
+                      template.view.mode === 'collapse' ? 'max-width:205px' : ''
                     "
-                    class="notification-previ-image"
-                    :src="template.style.image_url[0] || template.style.image_url"
-                    alt=""
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+                  >
+                    {{
+                      (
+                        _bind(template.style.message) || "Your message comes here"
+                      ).slice(0, 90)
+                    }}{{
+                      (_bind(template.style.message) || "").length > 90
+                        ? "..."
+                        : ""
+                    }}
+                  </div>
 
-          <!-- Long preview -->
-          <div v-if="template.view.mode === 'expand'" class="long-preview mt-4">
-            <img
-              v-if="typeof(template.style.image_url) === 'string'"
-              :src="template.style.image_url"
-              alt=""
-            />
-            <div class="media-preview" v-else>
-              <div class="carousel-wrapper">
-                <div class="media-carousel">
-                  <template v-for="(item, index) in template.style.image_url" :key="item + index">
+                  <div class="notification-previ">
                     <img
-                      :src="item"
-                      class="media-item"
-                      :style="{ display: index === currentSlide ? 'block' : 'none' }"
+                      v-if="
+                        template.style.image_url &&
+                        template.view.mode === 'collapse'
+                      "
+                      class="notification-previ-image"
+                      :src="template.style.image_url[0] || template.style.image_url"
+                      alt=""
                     />
-                  </template>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- Expanded content for Android -->
-          <div
-            v-if="
-              ((template.view.platform === 'ios' &&
-                template.view.mode === 'expand') ||
-                template.view.platform === 'android') &&
-              template.options.buttons.length
-            "
-            class="expanded-content"
-          >
-            <div class="expanded-actions">
-              <button
-                v-for="item in template.options.buttons"
-                :key="item.text"
-                class="cta-button"
-              >
-                {{ item.text }}
-              </button>
+            <div v-if="template.view.mode === 'expand'" class="long-preview mt-4">
+              <img
+                v-if="typeof(template.style.image_url) === 'string'"
+                :src="template.style.image_url"
+                alt=""
+              />
+              <div class="media-preview" v-else>
+                <div class="carousel-wrapper">
+                  <div class="media-carousel">
+                    <template v-for="(item, index) in template.style.image_url" :key="item + index">
+                      <img
+                        :src="item"
+                        class="media-item"
+                        :style="{ display: index === currentSlide ? 'block' : 'none' }"
+                      />
+                    </template>
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
+
+            <div
+              v-if="
+                ((template.view.platform === 'ios' &&
+                  template.view.mode === 'expand') ||
+                  template.view.platform === 'android') &&
+                template.options?.buttons?.length
+              "
+              class="expanded-content"
+            >
+              <div class="expanded-actions">
+                <button
+                  v-for="(item, idx) in template.options.buttons"
+                  :key="item.label || item.text || idx"
+                  class="cta-button"
+                >
+                  {{ item.label || item.text }}
+                </button>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
     </transition>
 
     <transition name="fade-slide">
       <div
-        v-if="showNotification && template.type === 'styled'"
+        v-if="showNotification && template.type === 'styled' && !isTimerTemplate"
         class="preview-wrapperr"
         :style="{
           background: backgroundStyle,
@@ -478,6 +674,16 @@ watch(
     width: 44px;
     height: 44px;
     border-radius: 12px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .notification-image--sm {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    align-self: flex-start;
+    margin-top: 2px;
   }
 
   .notification-previ {
@@ -489,6 +695,60 @@ watch(
     width: 30px;
     height: 30px;
     border-radius: 12px;
+  }
+
+  .notification-timer-box {
+    min-width: 72px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #FFD6E7;
+    color: #FF2D7B;
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+
+  &.notification-preview--timer {
+    .notification-header {
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .notification-previ {
+      height: auto;
+      align-self: center;
+    }
+
+    .notification-text .title {
+      max-width: 190px;
+    }
+
+    .timer-line3 {
+      margin-top: 4px;
+      max-width: 100%;
+    }
+
+    .expanded-content--timer {
+      /* align with text column: logo 22px + gap 10px */
+      margin-left: 32px;
+      margin-top: 10px;
+    }
+
+    .expanded-actions--timer {
+      justify-content: flex-start;
+      gap: 16px;
+    }
+
+    .cta-button--timer {
+      width: auto;
+      padding: 0;
+      background-color: transparent;
+      border-radius: 0;
+      text-align: left;
+    }
   }
 
   .notification-text {

@@ -54,6 +54,10 @@ export const usePushNotification = () => {
         image_url:
           "https://play-lh.googleusercontent.com/s0JLCfh27w6kxCd81YnGGZeGIc8KdKx_7d2QEZSlMdXPBYFsN8mAUzW9p1s47QCVGb4",
       },
+      timer: {
+        logo_url: DEFAULT_LOGO_URL,
+        image_url: "",
+      },
     },
   };
   const BUTTON_GROUPS = [
