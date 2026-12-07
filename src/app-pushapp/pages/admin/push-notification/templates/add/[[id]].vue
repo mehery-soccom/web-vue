@@ -525,21 +525,34 @@ watch(
                         />
                       </VCol>
 
-                      <VCol
-                        v-for="b in buttonGroupFields"
-                        :key="b.text"
-                        cols="12"
-                      >
-                        <AppCombobox
-                          v-model="buttonGroupValue[b.text]"
-                          :label="'Button > ' + b.text"
-                          placeholder="Enter URL"
-                          :rules="[urlRequired, urlRule]"
-                          prepend-inner-icon="mdi-link"
-                          :items="optionsPath || []"
-                          :clearable=true item-title="code" item-value="code"
-                        />
-                      </VCol>
+                        <VCol
+                          v-for="b in buttonGroupFields"
+                          :key="b.text"
+                          cols="12"
+                        >
+                          <AppCombobox
+                            v-model="buttonGroupValue[b.text]"
+                            :label="'Button > ' + b.text"
+                            placeholder="Enter URL"
+                            :rules="[urlRequired, urlRule]"
+                            prepend-inner-icon="mdi-link"
+                            :items="optionsPath || []"
+                            :clearable="true"
+                            item-title="code"
+                            item-value="code"
+                          >
+                            <template #item="{ props, item }">
+                              <VListItem v-bind="props">
+                                <VListItemSubtitle class="ml-auto text-xs text-gray-500">
+                                  <span v-if="item.raw?.label">
+                                    Name : {{ item.raw?.label }}
+                                  </span>
+                                </VListItemSubtitle>
+                              </VListItem>
+                            </template>
+                          </AppCombobox>
+                        </VCol>
+                      </template>
                     </template>
 
                     <!-- Styled Template Fields -->
