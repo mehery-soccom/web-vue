@@ -19,6 +19,16 @@ export const usePushNotificationStore = defineStore("PushNotificationStore", {
   state: () => ({
     buttonGroupList: [
       {
+        label: "Pay Now",
+        value: "PAY_NOW_CATEGORY",
+        fields: [{ text: "Pay Now", id: "PUSHAPP_PAY_NOW" }],
+      },
+      {
+        label: "Complete Now",
+        value: "COMPLETE_NOW_CATEGORY",
+        fields: [{ text: "Complete Now", id: "PUSHAPP_COMPLETE_NOW" }],
+      },
+      {
         label: "Yes | No",
         value: "CONFIRMATION_CATEGORY",
         fields: [
