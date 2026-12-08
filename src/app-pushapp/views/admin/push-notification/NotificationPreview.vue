@@ -237,7 +237,30 @@ watch(
                 {{ item.text }}
               </button>
             </div>
-          </div>
+
+            <div
+              v-if="
+                ((template.view.platform === 'ios' &&
+                  template.view.mode === 'expand') ||
+                  template.view.platform === 'android') &&
+                template.options?.buttons?.length
+              "
+              class="expanded-content"
+            >
+              <div class="expanded-actions"
+                :class="{ 'expanded-actions--single': template.options.buttons.length === 1 }"
+              >
+                <button
+                  v-for="(item, idx) in template.options.buttons"
+                  :key="item.label || item.text || idx"
+                  class="cta-button"
+                  :class="{ 'cta-button--single': template.options.buttons.length === 1 }"
+                >
+                  {{ item.label || item.text }}
+                </button>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
     </transition>
@@ -548,6 +571,10 @@ watch(
     justify-content: space-between;
   }
 
+  .expanded-actions--single {
+    justify-content: flex-start;
+  }
+
   .cta-button {
     width: 100%;
     padding: 6px 12px;
@@ -557,6 +584,13 @@ watch(
     border-radius: 6px;
     font-size: 13px;
     cursor: pointer;
+  }
+
+  .cta-button--single {
+    width: auto;
+    max-width: 50%;
+    flex: 0 1 50%;
+    text-align: center;
   }
 
   .long-preview {
