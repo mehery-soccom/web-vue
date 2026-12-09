@@ -2,6 +2,7 @@
 import { ref, onMounted, inject } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useUserStore } from '@app-pushapp/views/dashboards/user/useUserStore';
+import DeviceDrawer from '@app-pushapp/views/dashboards/user/DeviceDrawer.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -13,6 +14,7 @@ const isLoadingCohorts = ref(false);
 const isLoadingTimeline = ref(false);
 
 const profile = ref(null);
+const isDevicesOpen = ref(false);
 const matchedCohorts = ref([]);
 const timelineEvents = ref([]);
 
@@ -175,6 +177,17 @@ const getTimelineColor = (category) => {
             </VAvatar>
             <div>
               <h2 class="text-h4 font-weight-bold">{{ profile.code }}</h2>
+              <VChip
+                v-if="profile.devices?.length"
+                size="small"
+                color="primary"
+                variant="tonal"
+                class="mt-1 cursor-pointer"
+                prepend-icon="tabler-device-mobile"
+                @click="isDevicesOpen = true"
+              >
+                {{ profile.devices.length }} {{ profile.devices.length === 1 ? 'device' : 'devices' }}
+              </VChip>
             </div>
             <VSpacer />
             <div class="text-right">
@@ -324,6 +337,8 @@ const getTimelineColor = (category) => {
 
       </VCol>
     </VRow>
+
+    <DeviceDrawer v-if="profile" v-model="isDevicesOpen" :devices="profile.devices || []" />
   </div>
 </template>
 
