@@ -6,7 +6,7 @@ import FilterBuilder from '@app-pushapp/views/admin/app-engagements/FilterBuilde
 
 const router = useRouter();
 const userStore = useUserStore();
-const show = inject("snackbar", () => {}); 
+const { show } = inject("snackbar", { show: () => {} }); 
 
 const activeTab = ref('filter');
 const isLoading = ref(false);

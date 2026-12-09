@@ -1,20 +1,21 @@
 <script setup>
-import { ref, onMounted, inject } from 'vue';
+import { ref, computed, onMounted, inject } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useUserStore } from '@app-pushapp/views/dashboards/user/useUserStore';
-import DeviceDrawer from '@app-pushapp/views/dashboards/user/DeviceDrawer.vue';
+import DeviceWorkspace from '@app-pushapp/views/dashboards/user/DeviceWorkspace.vue';
 
 const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
-const show = inject("snackbar", () => {});
+const { show } = inject("snackbar", { show: () => {} });
 
 const isLoadingProfile = ref(true);
 const isLoadingCohorts = ref(false);
 const isLoadingTimeline = ref(false);
 
 const profile = ref(null);
-const isDevicesOpen = ref(false);
+const workspace = ref('overview');
+const showInactive = ref(true);
 const matchedCohorts = ref([]);
 const timelineEvents = ref([]);
 
@@ -24,6 +25,13 @@ const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 let currentStartDate = currentEndDate - THREE_DAYS_MS;
 
 const daysViewed = ref(3);
+
+const isActiveDevice = (device) => (device?.device_status ? device.device_status === 'ACTIVE' : !!device?.status);
+
+const deviceCount = computed(() => {
+  const devices = profile.value?.devices || [];
+  return showInactive.value ? devices.length : devices.filter(isActiveDevice).length;
+});
 
 onMounted(async () => {
   const code = route.params.id;
@@ -177,17 +185,27 @@ const getTimelineColor = (category) => {
             </VAvatar>
             <div>
               <h2 class="text-h4 font-weight-bold">{{ profile.code }}</h2>
-              <VChip
-                v-if="profile.devices?.length"
-                size="small"
-                color="primary"
-                variant="tonal"
-                class="mt-1 cursor-pointer"
-                prepend-icon="tabler-device-mobile"
-                @click="isDevicesOpen = true"
-              >
-                {{ profile.devices.length }} {{ profile.devices.length === 1 ? 'device' : 'devices' }}
-              </VChip>
+              <div class="workspace-switch mt-2" role="tablist" aria-label="User workspace">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="workspace === 'overview'"
+                  :class="{ active: workspace === 'overview' }"
+                  @click="workspace = 'overview'"
+                >
+                  Overview
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="workspace === 'devices'"
+                  :class="{ active: workspace === 'devices' }"
+                  @click="workspace = 'devices'"
+                >
+                  <VIcon icon="tabler-device-mobile" size="16" class="me-1" />
+                  Devices ({{ deviceCount }})
+                </button>
+              </div>
             </div>
             <VSpacer />
             <div class="text-right">
@@ -200,6 +218,7 @@ const getTimelineColor = (category) => {
         </VCard>
       </VCol>
 
+      <template v-if="workspace === 'overview'">
       <VCol cols="12" md="4">
         <VCard class="h-100">
           <VCardItem>
@@ -336,13 +355,45 @@ const getTimelineColor = (category) => {
         </VCard>
 
       </VCol>
-    </VRow>
+      </template>
 
-    <DeviceDrawer v-if="profile" v-model="isDevicesOpen" :devices="profile.devices || []" />
+      <VCol v-else cols="12">
+        <DeviceWorkspace v-model:show-inactive="showInactive" :devices="profile.devices || []" />
+      </VCol>
+    </VRow>
   </div>
 </template>
 
 <style scoped>
+.workspace-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 10px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.workspace-switch button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 6px 12px;
+}
+
+.workspace-switch button.active {
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+}
+
 .custom-timeline {
   position: relative;
   display: flex;
