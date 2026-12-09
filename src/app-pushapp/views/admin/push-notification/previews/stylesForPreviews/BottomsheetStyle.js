@@ -100,6 +100,7 @@ video::-webkit-media-controls {
   gap: 10px;
   width: 100%;
   margin-top: 3px;
+  margin-bottom: 12px !important;
 }
 
 .cta-button {

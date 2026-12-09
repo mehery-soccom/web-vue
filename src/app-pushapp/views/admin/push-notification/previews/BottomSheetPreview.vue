@@ -296,6 +296,7 @@ video::-webkit-media-controls {
   gap: 10px;
   width: 100%;
   margin-top: 2px;
+  margin-bottom: 4px;
 }
 
 .cta-button {
