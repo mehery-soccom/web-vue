@@ -1,6 +1,7 @@
 <script setup>
 import ChannelEditable from "@app-pushapp/views/admin/channels/ChannelEditable.vue";
 import { useChannelsStore } from "@app-pushapp/views/admin/channels/useChannelsStore";
+import { usePushNotificationStore } from "@app-pushapp/views/admin/push-notification/usePushNotificationStore";
 const { show } = inject("snackbar");
 
 const route = useRoute();
@@ -9,6 +10,7 @@ const PARAM_ID = route.params.id;
 const router = useRouter();
 
 const channelsStore = useChannelsStore();
+const pushNotificationStore = usePushNotificationStore();
 
 const isLoading = ref(false);
 const channelData = ref({
@@ -21,7 +23,13 @@ onMounted(async () => {
     channelsStore
       .fetchChannel({ id: PARAM_ID })
       .then((response) => {
-        channelData.value = response.data.channel;
+        const ch = response.data?.data || response.data?.channel || response.data || {};
+        channelData.value = {
+          ...ch,
+          channel_name: ch.name || ch.channel_name,
+          lane: ch.lane || PARAM_ID,
+          platforms: ch.pa?.platforms || ch.platforms || [{ active: true }],
+        };
       })
       .catch((error) => {
         console.log(error);
@@ -29,6 +37,66 @@ onMounted(async () => {
       });
   }
 });
+
+const uploadFileToDms = async (file) => {
+  const formData = new FormData();
+  formData.append("docs", file);
+  const res = await pushNotificationStore.uploadDoc(formData);
+  const url = res?.data?.remoteDetails?.Location;
+  if (!url) throw new Error("DMS upload did not return a file URL");
+  return url;
+};
+
+const buildChannelPayload = async ({ isUpdate }) => {
+  let fileError = "";
+  const platforms = [];
+
+  for (const p of channelData.value.platforms || []) {
+    const type = p.platform_type;
+    const isWeb = type === "web";
+    const platform = {
+      platform_type: type,
+      bundle_id: p.bundle_id,
+      active: p.active !== false,
+      fcm_file_path: null,
+      file_path: null,
+    };
+
+    if (p.platform_id) platform.platform_id = p.platform_id;
+
+    if (type === "ios") {
+      platform.key_id = p.key_id;
+      platform.team_id = p.team_id;
+    }
+
+    if (!isWeb) {
+      if (p.file) {
+        platform.file_path = await uploadFileToDms(p.file);
+      } else if (p.file_path) {
+        platform.file_path = p.file_path;
+      } else if (!isUpdate || !p.platform_id) {
+        fileError = `${fileError ? fileError + ", " : ""}${type}`;
+      }
+    }
+
+    if (type === "ios") {
+      if (p.fcm_file) {
+        platform.fcm_file_path = await uploadFileToDms(p.fcm_file);
+      } else if (p.fcm_file_path) {
+        platform.fcm_file_path = p.fcm_file_path;
+      }
+    }
+
+    platforms.push(platform);
+  }
+
+  const payload = {
+    channel_name: channelData.value.channel_name,
+    platforms,
+  };
+
+  return { payload, fileError };
+};
 
 const onCreate = async () => {
   let validationResult = await formRef.value.validate();
@@ -41,23 +109,7 @@ const onCreate = async () => {
 
   try {
     isLoading.value = true;
-    let fileError = "";
-
-    const formData = new FormData();
-    formData.append("channel_name", channelData.value.channel_name);
-    channelData.value.platforms.map((p) => {
-      if (!p.file)
-        fileError = `${fileError ? fileError + ", " : ""}${p.platform_type}`;
-      else formData.append(`${p.platform_type}_file`, p.file);
-
-      formData.append(`${p.platform_type}_bundle_id`, p.bundle_id);
-
-      if (p.platform_type === "ios") {
-        formData.append(`key_id`, p.key_id);
-        formData.append(`team_id`, p.team_id);
-        if(p.fcm_file) formData.append(`ios_fcm_file`, p.fcm_file);
-      }
-    });
+    const { payload, fileError } = await buildChannelPayload({ isUpdate: false });
 
     if (fileError)
       return show({
@@ -65,12 +117,15 @@ const onCreate = async () => {
         color: "error",
       });
 
-    await channelsStore.createChannel(formData);
+    await channelsStore.createChannel(payload);
     show({ message: "Channel created successfully", color: "success" });
     router.push({ name: "admin-channels-list" });
   } catch (error) {
     console.error(error);
-    show({ message: "Failed to create Channel", color: "error" });
+    show({
+      message: error?.message?.includes("DMS") ? error.message : "Failed to create Channel",
+      color: "error",
+    });
   } finally {
     isLoading.value = false;
   }
@@ -87,35 +142,7 @@ const onUpdate = async () => {
 
   try {
     isLoading.value = true;
-    let fileError = "";
-
-    const formData = new FormData();
-    formData.append("user_id", "user123");
-    formData.append("channel_name", channelData.value.channel_name);
-    channelData.value.platforms.map((p) => {
-      if (p.platform_id) {
-        console.log("onUpdate > existing platform file", p.platform_type);
-
-        if (p.file) formData.append(`${p.platform_type}_file`, p.file);
-        else formData.append(`${p.platform_type}_file_path`, p.file_path);
-        formData.append(`${p.platform_type}_active_status`, p.active);
-      } else {
-        console.log("onUpdate > new platform file", p.platform_type);
-
-        if (!p.file)
-          fileError = `${fileError ? fileError + ", " : ""}${p.platform_type}`;
-        else formData.append(`${p.platform_type}_file`, p.file);
-      }
-
-      formData.append(`${p.platform_type}_bundle_id`, p.bundle_id);
-
-      if (p.platform_type === "ios") {
-        formData.append(`key_id`, p.key_id);
-        formData.append(`team_id`, p.team_id);
-        if(!p.fcm_file) formData.append(`ios_fcm_file`, p.fcm_file_path);
-        else formData.append(`ios_fcm_file`, p.fcm_file);
-      }
-    });
+    const { payload, fileError } = await buildChannelPayload({ isUpdate: true });
 
     if (fileError)
       return show({
@@ -123,12 +150,18 @@ const onUpdate = async () => {
         color: "error",
       });
 
-    await channelsStore.updateChannel(channelData.value.channel_id, formData);
+    await channelsStore.updateChannel(
+      channelData.value.lane || PARAM_ID,
+      payload
+    );
     show({ message: "Channel updated successfully", color: "success" });
     router.push({ name: "admin-channels-list" });
   } catch (error) {
     console.error(error);
-    show({ message: "Failed to update Channel", color: "error" });
+    show({
+      message: error?.message?.includes("DMS") ? error.message : "Failed to update Channel",
+      color: "error",
+    });
   } finally {
     isLoading.value = false;
   }

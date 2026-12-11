@@ -19,15 +19,15 @@ const appDetails = ref({
 const headers = [
   {
     title: "App Name",
-    key: "channel_name",
+    key: "name",
   },
   {
     title: "Channel ID",
-    key: "channel_id",
+    key: "lane",
   },
   {
     title: "Platform(s)",
-    key: "platforms",
+    key: "pa.platforms",
     sortable: false,
   },
   {
@@ -149,28 +149,28 @@ const copyToClipboard = async (text) => {
 
     <MyDataTable :headers="headers" :items="channels" :loading="isLoading">
       <!-- channel id -->
-      <template #item.channel_name="{ item }">
+      <template #item.name="{ item }">
         <RouterLink
           :to="{
             name: 'admin-channels-add-id?',
-            params: { id: item.raw.channel_id },
+            params: { id: item.raw.lane },
           }"
         >
-          {{ item.raw.channel_name }}
+          {{ item.raw.name }}
         </RouterLink>
       </template>
 
       <!-- platforms -->
-      <template #item.platforms="{ item }">
+      <template #item.pa.platforms="{ item }">
         <div class="d-flex gap-2">
           <VChip
-            v-for="p in item.raw.platforms"
-            :key="p.platform_type"
+            v-for="p in item.raw.pa?.platforms || []"
+            :key="p.platform_id || p.platform_type"
             label
-            :color="PLATFORM_COLORS[p.platform_type].color"
+            :color="PLATFORM_COLORS[p.platform_type]?.color"
             class="font-weight-medium"
           >
-            {{ PLATFORM_COLORS[p.platform_type].text }}
+            {{ PLATFORM_COLORS[p.platform_type]?.text || p.platform_type }}
           </VChip>
         </div>
       </template>
@@ -191,7 +191,7 @@ const copyToClipboard = async (text) => {
                   <v-btn
                     class="ml-auto"
                     text="Yes"
-                    @click="deleteChannel(item.raw.channel_id, isActive)"
+                    @click="deleteChannel(item.raw.lane, isActive)"
                   ></v-btn>
                   <v-btn
                     class="ml-auto"
@@ -207,12 +207,12 @@ const copyToClipboard = async (text) => {
         <IconBtn
           :to="{
             name: 'admin-channels-add-id?',
-            params: { id: item.raw.channel_id },
+            params: { id: item.raw.lane },
           }"
         >
           <VIcon icon="mdi-pencil-outline" />
         </IconBtn>
-        <IconBtn @click="viewAppDetails(item.raw.channel_id)">
+        <IconBtn @click="viewAppDetails(item.raw.lane)">
           <VIcon icon="tabler-key" />
         </IconBtn>
       </template>

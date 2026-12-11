@@ -14,6 +14,11 @@ export const PLATFORM_COLORS = {
     text: "Huawei",
     hex: "#28c76f",
   },
+  web: {
+    color: "primary",
+    text: "Web",
+    hex: "#7367f0",
+  },
   // {
   //   color: "primary",
   //   hex: "#7367f0",

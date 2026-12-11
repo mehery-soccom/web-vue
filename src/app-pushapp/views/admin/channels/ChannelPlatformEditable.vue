@@ -88,7 +88,7 @@ const removePlatform = () => {
       </VRow>
 
       <VRow>
-        <VCol cols="12" md="6">
+        <VCol cols="12" md="6" v-if="data.platform_type !== 'web'">
           <div v-if="data.file_path" class="text-success mb-2">
             <VIcon size="18" class="mr-1">mdi-check-circle</VIcon>
             File already uploaded

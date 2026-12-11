@@ -94,6 +94,13 @@ const _data = {
       // },
       data: [props.data.sent_to.huawei, props.data.opened.huawei],
     },
+    {
+      label: "Web",
+      maxBarThickness: 25,
+      backgroundColor: PLATFORM_COLORS.web.hex,
+      borderColor: "transparent",
+      data: [props.data.sent_to.web, props.data.opened.web],
+    },
   ],
 };
 </script>

@@ -33,6 +33,10 @@ const itemsOptions = (platform) => {
       label: "Huawei",
       value: "huawei",
     },
+    {
+      label: "Web",
+      value: "web",
+    },
   ].filter(
     (i) =>
       i.value === platform.platform_type ||
@@ -45,7 +49,7 @@ const addPlatform = () => {
 };
 
 const removePlatform = (index) => {
-  let channel_id = props.data.channel_id;
+  let channel_id = props.data.lane || props.data.channel_id;
   let platform_id = props.data.platforms[index].platform_id;
 
   if (!platform_id) {
@@ -79,8 +83,8 @@ const handleFileUploadFCM = (file, index) => {
             :rules="[requiredValidator]"
           />
         </VCol>
-        <VCol cols="12" md="6" v-if="data.channel_id">
-          <AppTextField v-model="data.channel_id" label="App ID" readonly />
+        <VCol cols="12" md="6" v-if="data.lane || data.channel_id">
+          <AppTextField :model-value="data.lane || data.channel_id" label="App ID" readonly />
         </VCol>
       </VRow>
     </VCardText>
@@ -92,7 +96,7 @@ const handleFileUploadFCM = (file, index) => {
         <VBtn
           size="38"
           @click="addPlatform"
-          :disabled="props.data.platforms?.length >= 3"
+          :disabled="props.data.platforms?.length >= 4"
         >
           <VIcon size="22" icon="tabler-plus" />
         </VBtn>

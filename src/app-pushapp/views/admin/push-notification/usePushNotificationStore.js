@@ -115,6 +115,7 @@ export const usePushNotificationStore = defineStore("PushNotificationStore", {
       { label: "IOS", value: "ios" },
       { label: "Android", value: "android" },
       { label: "Huawei", value: "huawei" },
+      { label: "Web", value: "web" },
     ],
   }),
   getters: {},
