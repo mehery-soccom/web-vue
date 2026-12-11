@@ -260,7 +260,7 @@ watch(
                 </button>
               </div>
             </div>
-          </template>
+          </div>
         </div>
       </div>
     </transition>
