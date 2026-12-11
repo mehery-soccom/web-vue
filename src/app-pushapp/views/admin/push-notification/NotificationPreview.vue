@@ -228,25 +228,6 @@ watch(
             "
             class="expanded-content"
           >
-            <div class="expanded-actions">
-              <button
-                v-for="item in template.options.buttons"
-                :key="item.text"
-                class="cta-button"
-              >
-                {{ item.text }}
-              </button>
-            </div>
-
-            <div
-              v-if="
-                ((template.view.platform === 'ios' &&
-                  template.view.mode === 'expand') ||
-                  template.view.platform === 'android') &&
-                template.options?.buttons?.length
-              "
-              class="expanded-content"
-            >
               <div class="expanded-actions"
                 :class="{ 'expanded-actions--single': template.options.buttons.length === 1 }"
               >
@@ -259,7 +240,6 @@ watch(
                   {{ item.label || item.text }}
                 </button>
               </div>
-            </div>
           </div>
         </div>
       </div>
