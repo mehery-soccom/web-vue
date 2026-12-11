@@ -552,7 +552,6 @@ watch(
                             </template>
                           </AppCombobox>
                         </VCol>
-                      </template>
                     </template>
 
                     <!-- Styled Template Fields -->
