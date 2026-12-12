@@ -965,8 +965,9 @@ watch(
                         toRef(template.style, 'line_1'),
                         toRef(template.style, 'line_2'),
                         toRef(template.style, 'line_3'),
+                        toRef(template.style, 'image_url'),
                       ]"
-                      :dynamic-prefixes="['data', 'profile']"
+                      :dynamic-prefixes="['data', 'profile', 'event']"
                     />
                   </VCol>
                 </VRow>

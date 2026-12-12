@@ -238,7 +238,7 @@ watch(url, (val) => {
 
 <template>
   <VRow no-gutters align="end">
-    <VCol :cols="!url ? '12' : '11'">
+    <VCol :cols="url && !disabled ? '11' : '12'">
       <VLabel class="mb-1 text-body-2 text-high-emphasis" :text="label" />
       <VFileInput
         v-if="!url"
@@ -253,15 +253,17 @@ watch(url, (val) => {
         prepend-icon=""
         v-bind="_props" :disabled="disabled"
       />
-      <div v-else class="d-flex align-center ga-3">
-        <VTextField
-          v-model="url"
-          variant="outlined"
-          class="flex-grow-1"
-          prepend-inner-icon="mdi-image"
-          readonly
-        />
-      </div>
+      <div v-if="!url" class="file-or-divider">OR Enter URL / &#123;&#123;variable&#125;&#125;</div>
+      <VTextField
+        v-model="url"
+        variant="outlined"
+        class="flex-grow-1"
+        prepend-inner-icon="mdi-link-variant"
+        placeholder="e.g. {{event.img_url}} or https://..."
+        :disabled="disabled"
+        :rules="rules"
+        hide-details="auto"
+      />
       <div v-if="helperText" class="file-helper-text">
         {{ helperText }}
       </div>
@@ -330,5 +332,10 @@ watch(url, (val) => {
   margin-top: 4px;
   font-size: 12px;
   color: rgba(0, 0, 0, 0.6);
+}
+.file-or-divider {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
 }
 </style>

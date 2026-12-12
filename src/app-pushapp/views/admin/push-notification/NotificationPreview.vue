@@ -355,7 +355,7 @@ watch(
                         template.view.mode === 'collapse'
                       "
                       class="notification-previ-image"
-                      :src="template.style.image_url[0] || template.style.image_url"
+                      :src="_bind(template.style.image_url[0] || template.style.image_url)"
                       alt=""
                     />
                   </div>
@@ -366,7 +366,7 @@ watch(
             <div v-if="template.view.mode === 'expand'" class="long-preview mt-4">
               <img
                 v-if="typeof(template.style.image_url) === 'string'"
-                :src="template.style.image_url"
+                :src="_bind(template.style.image_url)"
                 alt=""
               />
               <div class="media-preview" v-else>
@@ -374,7 +374,7 @@ watch(
                   <div class="media-carousel">
                     <template v-for="(item, index) in template.style.image_url" :key="item + index">
                       <img
-                        :src="item"
+                        :src="_bind(item)"
                         class="media-item"
                         :style="{ display: index === currentSlide ? 'block' : 'none' }"
                       />
@@ -498,7 +498,7 @@ watch(
           </div>
           <img
             v-if="template.style.image_url || templateConfig.image_url"
-            :src="template.style.image_url || templateConfig.image_url"
+            :src="_bind(template.style.image_url || templateConfig.image_url)"
             alt=""
             class="notification-image"
           />

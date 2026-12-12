@@ -10,8 +10,9 @@ function getValueByPath(obj, path) {
 }
 
 function _bind(template) {
+  if (!template) return "";
   const data = props.template?.model || {};
-  return template.replace(/{{\s*([\w]+)\.([\w$.]+)\s*}}/g, (_, prefix, path) => {
+  return String(template).replace(/{{\s*([\w]+)\.([\w$.]+)\s*}}/g, (_, prefix, path) => {
     const fullPath = `${prefix}.${path}`;
     const value = getValueByPath(data, fullPath);
     return value !== undefined && value !== '' ? value : `{{${fullPath}}}`;
@@ -37,7 +38,7 @@ watch(
 const backgroundStyle = computed(() => {
   const style = props.template.style;
   if (style.bg_image_url) {
-    return `url(${style.bg_image_url}) center/cover no-repeat`;
+    return `url(${_bind(style.bg_image_url)}) center/cover no-repeat`;
   }
   if (style.bg_color_gradient_dir) {
     return `linear-gradient(${style.bg_color_gradient_dir}, ${style.bg_color}, ${style.bg_color_gradient})`;
@@ -205,7 +206,7 @@ onBeforeUnmount(() => {
 
           <!-- Media (image/video) -->
           <div class="media-preview" v-if="props.template.style.image_url || props.template.style.video_url">
-            <img v-if="props.template.style.image_url" :src="props.template.style.image_url" class="media-item" 
+            <img v-if="props.template.style.image_url" :src="_bind(props.template.style.image_url)" class="media-item" 
                 :onclick="props.template.style.notification_url 
                 ? `handleClick('MEDIA_CLICK', '${props.template.style.notification_url}', '${props.template.style.notification_url}')` : null" />
             <video v-else :src="props.template.style.video_url" class="media-item" autoplay muted playsinline webkit-playsinline loop preload="auto" :poster="props.template.style.thumbnail_url || ''" 
