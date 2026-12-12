@@ -91,7 +91,7 @@ const formatStatusTime = (ms) => {
   const day = date.toLocaleString("en-GB", { day: "2-digit" });
   const month = date.toLocaleString("en-GB", { month: "short" });
   const time = date
-    .toLocaleString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })
+    .toLocaleString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })
     .replace(/[\u202f\u00a0]/g, " ")
     .toLowerCase();
   return `${day} ${month}, ${time}`;
@@ -262,6 +262,17 @@ const metadata = (device) => {
   ];
 };
 
+// silent keepalive: last push FCM accepted vs last time the device answered
+const pingOf = (device) => ({
+  sent: device?.status_times?.last_ping_sent_at || null,
+  answered: device?.status_times?.last_pong_at || null,
+});
+const isAwaiting = (device) => {
+  const { sent, answered } = pingOf(device);
+  return !!sent && (!answered || answered < sent);
+};
+const selectedPing = computed(() => pingOf(selectedDevice.value));
+
 const selectedHistory = computed(() => historyFor(selectedDevice.value));
 const selectedMeta = computed(() => metadata(selectedDevice.value));
 </script>
@@ -298,6 +309,7 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
               <span class="status-pill" :class="statusPill(device).tone">{{ statusPill(device).label }}</span>
             </div>
             <div class="device-id">{{ truncateMiddle(device.device_id) }}</div>
+            <span v-if="isAwaiting(device)" class="status-pill inactive awaiting-pill">Awaiting response</span>
             <div class="device-transitions">{{ plural(historyFor(device).length, "status transition") }}</div>
           </button>
         </VCardText>
@@ -332,6 +344,27 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
               </div>
             </div>
           </div>
+        </VCardText>
+      </VCard>
+
+      <VCard v-if="selectedPing.sent || selectedPing.answered" class="mb-4">
+        <VCardItem>
+          <VCardTitle>Silent Keep-alive</VCardTitle>
+        </VCardItem>
+        <VCardText class="pt-2">
+          <dl class="meta-grid">
+            <div>
+              <dt>Last ping sent</dt>
+              <dd>
+                {{ selectedPing.sent ? formatStatusTime(selectedPing.sent) : "—" }}
+                <span v-if="isAwaiting(selectedDevice)" class="status-pill inactive ms-2">Awaiting response</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Last ping answered</dt>
+              <dd>{{ selectedPing.answered ? formatStatusTime(selectedPing.answered) : "No answer yet" }}</dd>
+            </div>
+          </dl>
         </VCardText>
       </VCard>
 
@@ -419,6 +452,11 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
 .status-pill.uninstalled {
   color: rgb(var(--v-theme-error));
   background: rgba(var(--v-theme-error), 0.16);
+}
+
+.awaiting-pill {
+  display: inline-block;
+  margin-top: 6px;
 }
 
 .status-pill.inactive {
