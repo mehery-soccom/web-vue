@@ -304,13 +304,15 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
             :class="{ selected: deviceKey(device) === selectedKey }"
             @click="selectedKey = deviceKey(device)"
           >
-            <div class="d-flex align-start justify-space-between gap-2">
-              <div class="device-headline">{{ headline(device) }}</div>
-              <span class="status-pill" :class="statusPill(device).tone">{{ statusPill(device).label }}</span>
-            </div>
+            <div class="device-headline">{{ headline(device) }}</div>
             <div class="device-id">{{ truncateMiddle(device.device_id) }}</div>
-            <span v-if="isAwaiting(device)" class="status-pill inactive awaiting-pill">Awaiting response</span>
-            <div class="device-transitions">{{ plural(historyFor(device).length, "status transition") }}</div>
+            <div class="device-footer">
+              <span class="device-transitions">{{ plural(historyFor(device).length, "status transition") }}</span>
+              <span class="d-flex flex-wrap justify-end gap-1">
+                <span v-if="isAwaiting(device)" class="status-pill inactive">Awaiting response</span>
+                <span class="status-pill" :class="statusPill(device).tone">{{ statusPill(device).label }}</span>
+              </span>
+            </div>
           </button>
         </VCardText>
       </VCard>
@@ -429,8 +431,15 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
   color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
-.device-transitions {
+.device-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 8px;
+}
+
+.device-transitions {
   font-size: 0.75rem;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
@@ -452,11 +461,6 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
 .status-pill.uninstalled {
   color: rgb(var(--v-theme-error));
   background: rgba(var(--v-theme-error), 0.16);
-}
-
-.awaiting-pill {
-  display: inline-block;
-  margin-top: 6px;
 }
 
 .status-pill.inactive {
