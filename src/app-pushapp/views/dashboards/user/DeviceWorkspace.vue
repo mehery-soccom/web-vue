@@ -354,12 +354,12 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
           <VCardTitle>Silent Keep-alive</VCardTitle>
         </VCardItem>
         <VCardText class="pt-2">
-          <dl class="meta-grid">
+          <dl class="meta-grid keepalive-grid">
             <div>
               <dt>Last ping sent</dt>
               <dd>
                 {{ selectedPing.sent ? formatStatusTime(selectedPing.sent) : "—" }}
-                <span v-if="isAwaiting(selectedDevice)" class="status-pill inactive ms-2">Awaiting response</span>
+                <span v-if="isAwaiting(selectedDevice)" class="status-pill inactive">Awaiting response</span>
               </dd>
             </div>
             <div>
@@ -601,8 +601,27 @@ const selectedMeta = computed(() => metadata(selectedDevice.value));
   overflow-wrap: anywhere;
 }
 
+/* keep-alive card: 2 wide columns so "date + Awaiting response" stays on one line */
+.meta-grid.keepalive-grid {
+  grid-template-columns: repeat(2, max-content);
+  column-gap: 72px;
+}
+
+.keepalive-grid dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: normal;
+}
+
+.keepalive-grid .status-pill {
+  white-space: nowrap;
+}
+
 @media (max-width: 960px) {
-  .meta-grid {
+  .meta-grid,
+  .meta-grid.keepalive-grid {
     grid-template-columns: 1fr;
   }
 }
