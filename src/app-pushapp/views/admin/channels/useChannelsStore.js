@@ -1,6 +1,12 @@
 import { defineStore } from "pinia";
 import DataService from "@/@common/services/DataService";
 
+const normalizeChannel = (channel) => ({
+  ...channel,
+  channel_name: channel.channel_name || channel.name || "",
+  channel_id: channel.channel_id || channel.lane || channel._id,
+});
+
 export const useChannelsStore = defineStore("ChannelsStore", {
   state: () => ({
     channels: [],
@@ -12,11 +18,14 @@ export const useChannelsStore = defineStore("ChannelsStore", {
     // 👉 Fetch all Channels
     async fetchChannels() {
       let apiRes = await DataService.axios.get("/api/v1/channel");
-      this.channels = apiRes.data.channels || apiRes.data?.results;
+      const channels = (apiRes.data.channels || apiRes.data?.results || []).map(
+        normalizeChannel,
+      );
+      this.channels = channels;
       let res = {
-        results: apiRes.data.channels || apiRes.data?.results,
+        results: channels,
         data: {
-          total: apiRes.data.total_channels || apiRes.data?.results?.length,
+          total: apiRes.data.total_channels || channels.length,
           page: 1,
         },
       };

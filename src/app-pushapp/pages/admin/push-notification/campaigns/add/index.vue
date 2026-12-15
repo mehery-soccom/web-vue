@@ -700,7 +700,14 @@ const resolveTemplateId = (tpl) => {
 
 const resolveChannelId = (appId) => {
   if (!appId) return null;
-  const channel = ChannelList.value.find((c) => c.channel_id === appId || c._id === appId );
+  const channel = ChannelList.value.find(
+    (c) =>
+      c.channel_id === appId ||
+      c.lane === appId ||
+      c._id === appId ||
+      c.channelKey === appId ||
+      c.pa?.appId === appId,
+  );
   return channel?.channel_id || appId;
 };
 
