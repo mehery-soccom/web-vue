@@ -135,4 +135,14 @@ module.exports = defineConfig({
   },
 
   lintOnSave: false,
+
+  // demo.pushapp.co.in loads this bundle after localCdn(). API stays on the demo origin.
+  devServer: {
+    host: "127.0.0.1",
+    port: 8080,
+    allowedHosts: "all",
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+    },
+  },
 });

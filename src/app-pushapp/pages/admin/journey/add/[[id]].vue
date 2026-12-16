@@ -309,6 +309,14 @@ async function loadBroadcastAnalytics(id) {
             sent: campaign.stats?.sent ?? 0,
             failed: campaign.stats?.failed ?? 0,
             opened: campaign.stats?.opened ?? 0,
+            ...(campaign.success?.event
+              ? {
+                  successEvent: campaign.success.event,
+                  successEventCount: campaign.stats?.success?.event ?? 0,
+                  successUserCount: campaign.stats?.success?.user ?? 0,
+                  successValue: campaign.stats?.success?.value ?? 0,
+                }
+              : {}),
             ...campaignRunTimes(campaign),
           });
         } catch (error) {
@@ -524,6 +532,7 @@ const exportAnalyticsToExcel = () => {
   XLSX.writeFile(workbook, `${getAnalyticsFileBaseName()}.xlsx`);
 };
 const audienceMode = ref("filter");
+const fixedAudienceSource = ref("cohort");
 const isSyncingAudienceMode = ref(false);
 
 const createInitialJourneyFilter = () => ({
@@ -614,6 +623,12 @@ const getAudienceModeFromFilter = (filterNode) => {
   return "filter";
 };
 
+const fixedSourceFromFilter = (filterNode) => {
+  const selectedTypes = collectFilterTypes(filterNode).filter(Boolean);
+  if (selectedTypes.some((type) => type !== "cohort")) return "filter";
+  return "cohort";
+};
+
 const clearError = (field) => {
   errors.value[field] = null;
 };
@@ -626,6 +641,12 @@ watch(audienceMode, (newMode, oldMode) => {
     (oldMode === "filter" && newMode === "cohort");
 
   if (switchedBetweenAudienceModes) resetJourneyFilter();
+});
+
+watch(fixedAudienceSource, (newMode, oldMode) => {
+  if (isSyncingAudienceMode.value || newMode === oldMode) return;
+  if (!isBroadcast.value || audienceMode.value !== "FIXED") return;
+  resetJourneyFilter();
 });
 
 const validateAudienceFilter = async () => {
@@ -788,12 +809,14 @@ async function loadRecordIntoForm(record) {
   if (record.filter) {
     const cloned = ensureFilterIds(structuredClone(record.filter));
     Object.assign(flow.filter, cloned);
-    if (!isBroadcast.value) {
-      isSyncingAudienceMode.value = true;
+    isSyncingAudienceMode.value = true;
+    if (isBroadcast.value) {
+      fixedAudienceSource.value = fixedSourceFromFilter(cloned);
+    } else {
       audienceMode.value = getAudienceModeFromFilter(cloned);
-      await nextTick();
-      isSyncingAudienceMode.value = false;
     }
+    await nextTick();
+    isSyncingAudienceMode.value = false;
   }
 }
 
@@ -810,12 +833,14 @@ async function loadCloneIntoForm(data) {
   if (data.filter) {
     const cloned = ensureFilterIds(structuredClone(data.filter));
     Object.assign(flow.filter, cloned);
-    if (!isBroadcast.value) {
-      isSyncingAudienceMode.value = true;
+    isSyncingAudienceMode.value = true;
+    if (isBroadcast.value) {
+      fixedAudienceSource.value = fixedSourceFromFilter(cloned);
+    } else {
       audienceMode.value = getAudienceModeFromFilter(cloned);
-      await nextTick();
-      isSyncingAudienceMode.value = false;
     }
+    await nextTick();
+    isSyncingAudienceMode.value = false;
   }
 }
 
@@ -1031,40 +1056,90 @@ watch(isAnalyticsMode, (on) => {
       <!-- Audience -->
       <VWindowItem>
         <VCard v-if="isBroadcast" class="pa-6">
-          <h3 class="mb-2">Audience</h3>
-          <p class="text-caption mb-4">
-            Fixed mode locks the audience at the begining of the journey. A
-            Broadcast node can further narrow that list for its own send. On the
-            other hand, Flexible mode has no shared audience. Each Broadcast
-            node evaluates its own audience filter when that node runs.
-          </p>
-          <VBtnToggle
-            v-model="audienceMode"
-            mandatory
-            density="compact"
-            color="primary"
-            divided
-            class="mb-6"
-            :disabled="!canEditDefinition"
-          >
-            <VBtn value="FIXED">Fixed</VBtn>
-            <VBtn value="FLEXIBLE">Flexible</VBtn>
-          </VBtnToggle>
-          <FilterBuilder
-            v-if="audienceMode === 'FIXED'"
-            v-model="flow.filter"
-            :ignoreEventfilterType="true"
-            :ignoreEventDatafilterType="true"
-            :ignoreCustomEventfilterType="true"
-            :ignoreCohortfilterType="true"
-            :ignoreSlicefilterType="true"
-            :readonly="!canEditDefinition"
-            ref="filterRef"
-          />
-          <p v-else class="text-body-2 mb-0">
-            Every Broadcast node needs its own filter. It is evaluated live at
-            that node.
-          </p>
+          <h3 class="mb-4">Audience</h3>
+          <div class="audience-mode" role="radiogroup" aria-label="Audience mode">
+            <button
+              type="button"
+              class="audience-mode-option"
+              role="radio"
+              :aria-checked="audienceMode === 'FIXED'"
+              :class="{ selected: audienceMode === 'FIXED' }"
+              :disabled="!canEditDefinition"
+              @click="audienceMode = 'FIXED'"
+            >
+              <VIcon
+                icon="tabler-lock"
+                size="22"
+                :color="audienceMode === 'FIXED' ? 'primary' : undefined"
+              />
+              <span>
+                <span class="audience-mode-title">Fixed</span>
+                <span class="audience-mode-hint">
+                  Locks the audience at the beginning. A Broadcast node can
+                  further narrow that list.
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="audience-mode-option"
+              role="radio"
+              :aria-checked="audienceMode === 'FLEXIBLE'"
+              :class="{ selected: audienceMode === 'FLEXIBLE' }"
+              :disabled="!canEditDefinition"
+              @click="audienceMode = 'FLEXIBLE'"
+            >
+              <VIcon
+                icon="tabler-route"
+                size="22"
+                :color="audienceMode === 'FLEXIBLE' ? 'primary' : undefined"
+              />
+              <span>
+                <span class="audience-mode-title">Flexible</span>
+                <span class="audience-mode-hint">
+                  No shared audience. Each Broadcast node evaluates its own
+                  filter when that node runs.
+                </span>
+              </span>
+            </button>
+          </div>
+          <template v-if="audienceMode === 'FIXED'">
+            <VBtnToggle
+              v-model="fixedAudienceSource"
+              mandatory
+              density="compact"
+              color="primary"
+              divided
+              class="mb-6"
+              :disabled="!canEditDefinition"
+            >
+              <VBtn value="cohort">Select Cohort</VBtn>
+              <VBtn value="filter">Real-Time Filter</VBtn>
+            </VBtnToggle>
+            <FilterBuilder
+              v-if="fixedAudienceSource === 'cohort'"
+              v-model="flow.filter"
+              :ignoreEventfilterType="true"
+              :ignoreEventDatafilterType="true"
+              :ignoreCustomEventfilterType="true"
+              :ignoreSlicefilterType="true"
+              :ignoreProfileAttribute="true"
+              :ignoreSystemAttribute="true"
+              :readonly="!canEditDefinition"
+              ref="filterRef"
+            />
+            <FilterBuilder
+              v-else
+              v-model="flow.filter"
+              :ignoreEventfilterType="true"
+              :ignoreEventDatafilterType="true"
+              :ignoreCustomEventfilterType="true"
+              :ignoreCohortfilterType="true"
+              :ignoreSlicefilterType="true"
+              :readonly="!canEditDefinition"
+              ref="filterRef"
+            />
+          </template>
           <div v-if="audienceMode === 'FIXED'" class="d-flex justify-end mt-6">
             <AudienceCountCheck
               :filter="flow.filter"
@@ -1365,6 +1440,50 @@ watch(isAnalyticsMode, (on) => {
 .journey-tabs {
   flex: 0 1 auto;
   width: auto;
+}
+.audience-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.audience-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  border-radius: 10px;
+  background: rgb(var(--v-theme-surface));
+  text-align: start;
+  cursor: pointer;
+}
+.audience-mode-option.selected {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+.audience-mode-option:disabled {
+  cursor: default;
+}
+.audience-mode-title,
+.audience-mode-hint {
+  display: block;
+}
+.audience-mode-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.audience-mode-hint {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: rgba(var(--v-theme-on-surface), 0.62);
+}
+@media (max-width: 720px) {
+  .audience-mode {
+    grid-template-columns: 1fr;
+  }
 }
 .journey-run-bar :deep(.v-card__content),
 .journey-run-bar {

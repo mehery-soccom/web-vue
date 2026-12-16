@@ -17,6 +17,8 @@ import { FILTER_FIELDS_MAP } from '../app-engagements/data/filterOptions'
 import FilterBuilder from '../app-engagements/FilterBuilder.vue'
 import { fmtNum } from '@app-pushapp/@core/utils/formatters'
 import EventAutocomplete from '../../config/event-master/EventAutocomplete.vue'
+import { loadEventPropertyTypes } from '../../config/event-master/eventMaster'
+import { useEventStore } from '@app-pushapp/views/dashboards/event/useEventStore'
 import { isBroadcastKind } from './journeyKind'
 
 // Props
@@ -106,9 +108,27 @@ async function loadSystemAndCustomEventsOnce() {
 // Canvas shows Event Master labels for Trigger / Expected nodes (looked up live, so saved journeys show them too).
 const eventLabels = ref({})
 const eventKeyHint = (key) => !!key && !!eventLabels.value[key] && eventLabels.value[key] !== key
+const eventStore = useEventStore()
+const successEventsLoading = ref(false)
+const successPropertyCache = reactive({})
+const NUMERIC_PROPERTY_TYPES = new Set(['INTEGER', 'FLOAT'])
+const successEventItems = computed(() =>
+  (eventStore.eventOptions || [])
+    .map((event) => ({
+      title: event.displayLabel,
+      value: event.eventName,
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title)),
+)
+
 onMounted(async () => {
   const options = await loadSystemAndCustomEventsOnce()
   eventLabels.value = Object.fromEntries(options.map(o => [o.value, o.title]))
+  if (!isBroadcast.value) return
+  successEventsLoading.value = true
+  eventStore.fetchEventOptions().finally(() => {
+    successEventsLoading.value = false
+  })
 })
 
 async function loadMessageChannelsOnce(contactType) {
@@ -341,6 +361,37 @@ function defaultAttrsFor(code) {
 
 function hasConfiguredFilter(filter) {
   return (filter?.children || []).some((child) => child.field || (child.children && child.children.length))
+}
+
+const broadcastFilterSource = reactive({})
+
+function inferBroadcastFilterSource(filter) {
+  const types = []
+  const walk = (node) => {
+    if (!node) return
+    if (node.type === 'filter' && node.filterType) types.push(node.filterType)
+    ;(node.children || []).forEach(walk)
+  }
+  walk(filter)
+  if (types.some((type) => type !== 'cohort')) return 'filter'
+  return 'cohort'
+}
+
+function broadcastNodeFilterSource(node) {
+  if (!node) return 'cohort'
+  return broadcastFilterSource[node.id] || inferBroadcastFilterSource(node.data?.attrs?.filter)
+}
+
+function setBroadcastFilterSource(source) {
+  const node = inspectedNode.value
+  if (!node || props.disabled || !source) return
+  const current = broadcastNodeFilterSource(node)
+  if (current === source) {
+    broadcastFilterSource[node.id] = source
+    return
+  }
+  broadcastFilterSource[node.id] = source
+  setNodeAttr('filter', NODE_DEFS.BROADCAST.defaultAttrs().filter)
 }
 
 function pluralWaitUnit(unit) {
@@ -761,6 +812,64 @@ function closeInspector() {
 }
 
 // Update a node's attrs — blocked in view mode
+function setBroadcastSuccess(eventName, eventProperty) {
+  if (props.disabled || !inspectedNode.value) return
+  const nodeId = inspectedNode.value.id
+  updateNode(nodeId, (n) => {
+    const attrs = JSON.parse(JSON.stringify(n.data.attrs || {}))
+    const event = String(eventName || '').trim()
+    if (!event) {
+      delete attrs.success
+    } else {
+      attrs.success = { event }
+      const property = String(eventProperty || '').trim()
+      if (property) attrs.success.eventProperty = property
+    }
+    return { ...n, data: { ...n.data, attrs } }
+  })
+}
+
+function onBroadcastSuccessEvent(eventName) {
+  setBroadcastSuccess(eventName, null)
+}
+
+function onBroadcastSuccessProperty(eventProperty) {
+  const event = inspectedNode.value?.data?.attrs?.success?.event
+  if (!event) return
+  setBroadcastSuccess(event, eventProperty)
+}
+
+async function loadBroadcastSuccessProperties(nodeId, eventName) {
+  if (!eventName) {
+    successPropertyCache[nodeId] = { event: '', loading: false, options: [] }
+    return
+  }
+  successPropertyCache[nodeId] = { event: eventName, loading: true, options: [] }
+  const types = await loadEventPropertyTypes(eventName)
+  if (successPropertyCache[nodeId]?.event !== eventName) return
+  successPropertyCache[nodeId] = {
+    event: eventName,
+    loading: false,
+    options: Object.entries(types || {})
+      .filter(([, dataType]) => NUMERIC_PROPERTY_TYPES.has(dataType))
+      .map(([key, dataType]) => ({ title: key, value: key, dataType }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  }
+}
+
+watch(
+  () => {
+    const node = inspectedNode.value
+    if (node?.data?.code !== 'BROADCAST') return null
+    return { id: node.id, event: node.data.attrs?.success?.event || '' }
+  },
+  (current) => {
+    if (!current?.id) return
+    loadBroadcastSuccessProperties(current.id, current.event)
+  },
+  { immediate: true },
+)
+
 function setNodeAttr(path, value) {
   if (props.disabled) return
   if (!inspectedNode.value) return
@@ -1133,6 +1242,12 @@ function buildBroadcastPayload() {
         },
       }
       if (hasConfiguredFilter(attrs.filter)) entry.attrs.filter = attrs.filter
+      const successEvent = String(attrs.success?.event || '').trim()
+      if (successEvent) {
+        entry.attrs.success = { event: successEvent }
+        const eventProperty = String(attrs.success?.eventProperty || '').trim()
+        if (eventProperty) entry.attrs.success.eventProperty = eventProperty
+      }
       entry.outputs = [{ id: 'completed' }]
     } else if (code === 'WAIT') {
       const duration = attrs.duration || {}
@@ -1281,6 +1396,7 @@ function ensureBroadcastEditorAttrs(attrs) {
   if (!next.template) next.template = { code: null, name: null }
   if (!next.filter) next.filter = NODE_DEFS.BROADCAST.defaultAttrs().filter
   else ensureFilterIds(next.filter)
+  if (!String(next.success?.event || '').trim()) delete next.success
   return next
 }
 
@@ -1748,8 +1864,16 @@ defineExpose({
           <Handle v-if="nodeHasInput(data)" type="target" :position="Position.Left" class="flow-handle-in" />
 
           <!-- Analytics counts shown above node when in analytics mode -->
-          <div v-if="analyticsNodesMap[id]" class="node-analytics-badge" :class="{ campaign: isCampaignBadge(analyticsNodesMap[id]) }">
+          <div
+            v-if="analyticsNodesMap[id]"
+            class="node-analytics-badge"
+            :class="{
+              campaign: isCampaignBadge(analyticsNodesMap[id]),
+              'has-success': analyticsNodesMap[id].successEvent,
+            }"
+          >
             <template v-if="isCampaignBadge(analyticsNodesMap[id])">
+              <div class="analytics-badge-row">
               <VTooltip location="top">
                 <template #activator="{ props }">
                   <span v-bind="props" class="analytics-badge-reached">{{ fmtNum(analyticsNodesMap[id].messageCount ?? 0) }}</span>
@@ -1786,6 +1910,27 @@ defineExpose({
                 <div>Started @ {{ analyticsNodesMap[id].startedAt || "—" }}</div>
                 <div>Ended @ {{ analyticsNodesMap[id].endedAt || "—" }}</div>
               </VTooltip>
+              </div>
+              <div v-if="analyticsNodesMap[id].successEvent" class="analytics-badge-row">
+                <VTooltip location="top">
+                  <template #activator="{ props }">
+                    <span v-bind="props" class="analytics-badge-success">{{ fmtNum(analyticsNodesMap[id].successEventCount ?? 0) }}</span>
+                  </template>
+                  <span>{{ analyticsNodesMap[id].successEvent }} events</span>
+                </VTooltip>
+                <VTooltip location="top">
+                  <template #activator="{ props }">
+                    <span v-bind="props" class="analytics-badge-success">{{ fmtNum(analyticsNodesMap[id].successUserCount ?? 0) }}</span>
+                  </template>
+                  <span>{{ analyticsNodesMap[id].successEvent }} users</span>
+                </VTooltip>
+                <VTooltip location="top">
+                  <template #activator="{ props }">
+                    <span v-bind="props" class="analytics-badge-success">{{ fmtNum(analyticsNodesMap[id].successValue ?? 0) }}</span>
+                  </template>
+                  <span>{{ analyticsNodesMap[id].successEvent }} value</span>
+                </VTooltip>
+              </div>
             </template>
             <template v-else>
               <VTooltip location="top">
@@ -2127,6 +2272,7 @@ defineExpose({
           </template>
 
           <template v-else-if="inspectedNode.data.code === 'BROADCAST'">
+            <div class="inspector-section">
             <AppSelect
               label="Action"
               model-value="SEND_NOTIFICATION"
@@ -2154,13 +2300,75 @@ defineExpose({
               clearable
               @update:model-value="value => onTemplateChange(inspectedNode.id, value, 'BROADCAST')"
             />
+            </div>
+            <div class="inspector-section">
+            <p class="field-label">Success</p>
+            <p class="field-hint">Optional. Choose the event that counts as a successful outcome.</p>
+            <EventAutocomplete
+              :model-value="inspectedNode.data.attrs.success?.event || null"
+              :items="successEventItems"
+              app-style
+              clearable
+              label="Event"
+              placeholder="Event Name"
+              :loading="successEventsLoading"
+              :disabled="disabled"
+              @update:model-value="onBroadcastSuccessEvent"
+            />
+            <AppAutocomplete
+              :model-value="inspectedNode.data.attrs.success?.eventProperty || null"
+              :items="successPropertyCache[inspectedNode.id]?.options || []"
+              label="Event property"
+              placeholder="Select property"
+              persistent-hint
+              hint="Property to be tracked"
+              clearable
+              :disabled="disabled || !inspectedNode.data.attrs.success?.event"
+              :loading="!!successPropertyCache[inspectedNode.id]?.loading"
+              @update:model-value="onBroadcastSuccessProperty"
+            />
+            <p
+              v-if="inspectedNode.data.attrs.success?.event && !successPropertyCache[inspectedNode.id]?.loading && !(successPropertyCache[inspectedNode.id]?.options || []).length"
+              class="field-hint"
+            >
+              This event has no numeric properties.
+            </p>
+            </div>
+            <div class="inspector-section">
+            <p class="field-label">Audience</p>
             <p v-if="audienceMode === 'FLEXIBLE'" class="field-hint">
               This filter runs when the node runs.
             </p>
             <p v-else class="field-hint">
               Leave this empty to send the frozen audience. A filter keeps only the matching profiles for this send. Profiles that do not match stay in the snapshot for later nodes.
             </p>
+            <VBtnToggle
+              :model-value="broadcastNodeFilterSource(inspectedNode)"
+              mandatory
+              density="compact"
+              color="primary"
+              divided
+              class="broadcast-filter-toggle"
+              :disabled="disabled"
+              @update:model-value="setBroadcastFilterSource"
+            >
+              <VBtn value="cohort">Select Cohort</VBtn>
+              <VBtn value="filter">Real-Time Filter</VBtn>
+            </VBtnToggle>
             <FilterBuilder
+              v-if="broadcastNodeFilterSource(inspectedNode) === 'cohort'"
+              v-model="inspectedNode.data.attrs.filter"
+              vertical
+              :ignoreEventfilterType="true"
+              :ignoreEventDatafilterType="true"
+              :ignoreCustomEventfilterType="true"
+              :ignoreSlicefilterType="true"
+              :ignoreProfileAttribute="true"
+              :ignoreSystemAttribute="true"
+              :readonly="disabled"
+            />
+            <FilterBuilder
+              v-else
               v-model="inspectedNode.data.attrs.filter"
               vertical
               :ignoreEventfilterType="true"
@@ -2170,6 +2378,7 @@ defineExpose({
               :ignoreSlicefilterType="true"
               :readonly="disabled"
             />
+            </div>
           </template>
 
           <!-- WAIT/DELAY -->
@@ -2478,6 +2687,27 @@ defineExpose({
   left: -20px;
   right: -20px;
 }
+.node-analytics-badge.campaign.has-success {
+  flex-direction: column;
+  align-items: center;
+  top: -58px;
+  gap: 4px;
+}
+.analytics-badge-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.analytics-badge-success {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+  border-radius: 10px;
+  padding: 2px 8px;
+  cursor: default;
+}
 .analytics-badge-reached,
 .analytics-badge-current,
 .analytics-badge-failed,
@@ -2579,6 +2809,13 @@ defineExpose({
 .icon-btn:hover { background: #f1efe8; color: var(--ink); }
 .inspector-id { padding: 0 16px 10px; font-size: 10px; color: #b0aa9b; font-family: monospace; }
 .inspector-body { padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 6px; }
+.inspector-section { display: flex; flex-direction: column; gap: 6px; }
+.inspector-section + .inspector-section {
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+.inspector-section > .field-label:first-child { margin-top: 0; }
 
 .field-label {
   font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
@@ -2593,6 +2830,8 @@ defineExpose({
 .field-input.small { padding: 5px 7px; font-size: 11.5px; }
 .field-input.mono { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
 .field-hint { font-size: 10.5px; color: #9a9486; margin: 4px 0 0; line-height: 1.5; }
+.broadcast-filter-toggle { width: 100%; height: auto; }
+.broadcast-filter-toggle :deep(.v-btn) { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
 .field-hint code { background: #f1efe8; padding: 1px 5px; border-radius: 4px; font-size: 10px; }
 
 .listeners-block { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--hairline); }
