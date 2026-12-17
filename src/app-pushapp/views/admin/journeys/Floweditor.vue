@@ -1035,6 +1035,88 @@ const connectedAppEventForInspectedNode = computed(() => {
   if (!inspectedNode.value || inspectedNode.value.data.code !== 'CONDITION') return null
   return findUpstreamAppEvent(inspectedNode.value.id)
 })
+
+function directPreviousAppEvent(nodeId) {
+  const edge = edges.value.find((e) => e.target === nodeId)
+  if (!edge) return null
+  const source = nodes.value.find((n) => n.id === edge.source)
+  if (!source) return null
+  if (source.data.code !== 'TRIGGER' && source.data.code !== 'EXPECTATION') return null
+  return source.data.attrs?.appevent || null
+}
+
+const endSuccessEvent = computed(() => {
+  const node = inspectedNode.value
+  if (isBroadcast.value || node?.data?.code !== 'END') return null
+  if (node.data.attrs?.status !== 'SUCCESS') return null
+  return directPreviousAppEvent(node.id)
+})
+
+function clearEndEventProperty(nodeId) {
+  updateNode(nodeId, (n) => {
+    if (!n.data?.attrs?.eventProperty) return n
+    const attrs = JSON.parse(JSON.stringify(n.data.attrs || {}))
+    delete attrs.eventProperty
+    return { ...n, data: { ...n.data, attrs } }
+  })
+}
+
+function onEndStatusChange(status) {
+  if (!inspectedNode.value) return
+  const nodeId = inspectedNode.value.id
+  updateNode(nodeId, (n) => {
+    const attrs = JSON.parse(JSON.stringify(n.data.attrs || {}))
+    attrs.status = status
+    if (status !== 'SUCCESS') delete attrs.eventProperty
+    return { ...n, data: { ...n.data, attrs } }
+  })
+}
+
+function onEndEventProperty(property) {
+  if (!inspectedNode.value) return
+  const value = String(property || '').trim()
+  if (!value) clearEndEventProperty(inspectedNode.value.id)
+  else setNodeAttr('eventProperty', value)
+}
+
+const endUpstreamEvents = new Map()
+watch(
+  () => nodes.value
+    .filter((n) => n.data?.code === 'END')
+    .map((n) => ({
+      id: n.id,
+      status: n.data.attrs?.status || '',
+      event: directPreviousAppEvent(n.id) || '',
+      property: n.data.attrs?.eventProperty || '',
+    })),
+  (rows) => {
+    const seen = new Set()
+    for (const row of rows) {
+      seen.add(row.id)
+      const previous = endUpstreamEvents.get(row.id)
+      endUpstreamEvents.set(row.id, row.event)
+      const lostEvent = row.status !== 'SUCCESS' || !row.event
+      const eventChanged = previous != null && previous !== row.event
+      if (row.property && (lostEvent || eventChanged)) clearEndEventProperty(row.id)
+    }
+    for (const id of endUpstreamEvents.keys()) {
+      if (!seen.has(id)) endUpstreamEvents.delete(id)
+    }
+  },
+)
+
+watch(
+  () => {
+    const node = inspectedNode.value
+    if (isBroadcast.value || node?.data?.code !== 'END' || node.data.attrs?.status !== 'SUCCESS') return null
+    return { id: node.id, event: directPreviousAppEvent(node.id) || '' }
+  },
+  (current) => {
+    if (!current?.id) return
+    loadBroadcastSuccessProperties(current.id, current.event)
+  },
+  { immediate: true },
+)
 function hasCycle() {
   const visiting = new Set()
   const visited = new Set()
@@ -1345,6 +1427,13 @@ function buildFlowPayload() {
         ] : [],
       }
       entry.outputs = outputs.map(o => ({ id: o.id })) // fulfilled / expired — fixed, never listener-driven
+    } else if (code === 'END') {
+      const status = n.data.attrs?.status
+      const eventProperty = String(n.data.attrs?.eventProperty || '').trim()
+      entry.attrs = status ? { status } : {}
+      if (status === 'SUCCESS' && eventProperty && directPreviousAppEvent(n.id)) {
+        entry.attrs.eventProperty = eventProperty
+      }
     } else if (outputs.length) {
       entry.outputs = outputs.map(o => ({ id: o.id}))
     }
@@ -1591,6 +1680,10 @@ const buildFlowHtml = (title = 'Journey flow') => {
           node.data?.code === 'TRIGGER'
             ? ''
             : `<span class="current">Here ${escapeHtml(fmtNum(stats.currentlyAtCount ?? 0))}</span>`
+        }${
+          typeof stats.value === 'number'
+            ? `<span class="reached">Value ${escapeHtml(fmtNum(stats.value))}</span>`
+            : ''
         }</div>`)
       : ''
     const body = nodeBodyLines(node).map((line) => escapeHtml(line)).join('<br>')
@@ -1950,6 +2043,14 @@ defineExpose({
                   </span>
                 </template>
                 <span>Currently at</span>
+              </VTooltip>
+              <VTooltip location="top" v-if="typeof analyticsNodesMap[id].value === 'number'">
+                <template #activator="{ props }">
+                  <span v-bind="props" class="analytics-badge-success">
+                    {{ fmtNum(analyticsNodesMap[id].value) }}
+                  </span>
+                </template>
+                <span>Value</span>
               </VTooltip>
             </template>
           </div>
@@ -2434,8 +2535,28 @@ defineExpose({
                 { title:'Failed', value:'FAILED' }
               ]"
               :disabled="disabled"
-              @update:model-value="value => setNodeAttr('status', value)"
+              @update:model-value="onEndStatusChange"
             />
+            <template v-if="endSuccessEvent">
+              <AppAutocomplete
+                :model-value="inspectedNode.data.attrs.eventProperty || null"
+                :items="successPropertyCache[inspectedNode.id]?.options || []"
+                label="Event property"
+                placeholder="Select property"
+                persistent-hint
+                hint="Property to be tracked"
+                clearable
+                :disabled="disabled"
+                :loading="!!successPropertyCache[inspectedNode.id]?.loading"
+                @update:model-value="onEndEventProperty"
+              />
+              <p
+                v-if="!successPropertyCache[inspectedNode.id]?.loading && !(successPropertyCache[inspectedNode.id]?.options || []).length"
+                class="field-hint"
+              >
+                This event has no numeric properties.
+              </p>
+            </template>
             <p class="field-hint"> Terminates the flow here. </p>
           </template>
 

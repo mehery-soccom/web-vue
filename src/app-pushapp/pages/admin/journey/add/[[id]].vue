@@ -210,6 +210,12 @@ const ANALYTICS_STATS = [
     color: "success",
   },
   {
+    key: "value",
+    label: "Value",
+    icon: "tabler-sum",
+    color: "success",
+  },
+  {
     key: "completedFailure",
     label: "Failed",
     icon: "tabler-mood-sad",
