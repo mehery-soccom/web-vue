@@ -2,6 +2,7 @@
 import FlowEditor from "@/app-pushapp/views/admin/journeys/Floweditor.vue";
 import FilterBuilder from "@app-pushapp/views/admin/app-engagements/FilterBuilder.vue";
 import AudienceCountCheck from "@app-pushapp/views/admin/app-engagements/AudienceCountCheck.vue";
+import RfmTransitionPicker from "@app-pushapp/views/admin/app-engagements/RfmTransitionPicker.vue";
 import validateFilterStructure from "@/app-pushapp/utils/validateFilterStructure";
 import { useFlowsStore } from "@/app-pushapp/views/admin/journeys/useFlowsStore";
 import { usePushNotificationStore } from "@app-pushapp/views/admin/push-notification/usePushNotificationStore";
@@ -540,6 +541,37 @@ const exportAnalyticsToExcel = () => {
 const audienceMode = ref("filter");
 const fixedAudienceSource = ref("cohort");
 const isSyncingAudienceMode = ref(false);
+const createInitialRfmTransition = () => ({
+  from: null,
+  to: null,
+  window: 7,
+});
+const rfmTransition = reactive(createInitialRfmTransition());
+const rfmTransitionRef = ref();
+
+const applyRfmTransition = (val) => {
+  Object.assign(rfmTransition, {
+    from: val?.from ?? null,
+    to: val?.to ?? null,
+    window: val?.window ?? 7,
+  });
+};
+
+const resetRfmTransition = () => {
+  applyRfmTransition(createInitialRfmTransition());
+};
+
+const onRfmTransitionUpdate = (val) => {
+  applyRfmTransition(val);
+};
+
+const isRfmAudience = computed(
+  () =>
+    (!isBroadcast.value && audienceMode.value === "rfm") ||
+    (isBroadcast.value &&
+      audienceMode.value === "FIXED" &&
+      fixedAudienceSource.value === "rfm"),
+);
 
 const createInitialJourneyFilter = () => ({
   type: "group",
@@ -642,9 +674,19 @@ const clearError = (field) => {
 watch(audienceMode, (newMode, oldMode) => {
   if (isSyncingAudienceMode.value || newMode === oldMode) return;
 
+  if (!isBroadcast.value) {
+    if (newMode === "rfm") {
+      resetJourneyFilter();
+      return;
+    }
+    if (oldMode === "rfm") resetRfmTransition();
+  }
+
   const switchedBetweenAudienceModes =
     (oldMode === "cohort" && newMode === "filter") ||
-    (oldMode === "filter" && newMode === "cohort");
+    (oldMode === "filter" && newMode === "cohort") ||
+    oldMode === "rfm" ||
+    newMode === "rfm";
 
   if (switchedBetweenAudienceModes) resetJourneyFilter();
 });
@@ -652,10 +694,25 @@ watch(audienceMode, (newMode, oldMode) => {
 watch(fixedAudienceSource, (newMode, oldMode) => {
   if (isSyncingAudienceMode.value || newMode === oldMode) return;
   if (!isBroadcast.value || audienceMode.value !== "FIXED") return;
+  if (newMode === "rfm") {
+    resetJourneyFilter();
+    return;
+  }
+  if (oldMode === "rfm") resetRfmTransition();
   resetJourneyFilter();
 });
 
 const validateAudienceFilter = async () => {
+  if (isRfmAudience.value) {
+    const rfmValid = await rfmTransitionRef.value?.isValid();
+    if (!rfmValid) {
+      show({
+        message: "Select From Cohort, To Cohort, and Window",
+        color: "error",
+      });
+    }
+    return !!rfmValid;
+  }
   const filterValid = await filterRef.value?.isValid();
   let filterStructureValid = true;
   try {
@@ -677,14 +734,19 @@ const isValidTab = async (tab, silent = false) => {
         break;
       }
       if (silent) {
-        const filterValid = await filterRef.value?.isValid(true);
-        let filterStructureValid = true;
-        try {
-          validateFilterStructure(flow.filter, null, true, true, true, false);
-        } catch {
-          filterStructureValid = false;
+        if (isRfmAudience.value) {
+          const rfmValid = await rfmTransitionRef.value?.isValid();
+          if (!rfmValid) valid = false;
+        } else {
+          const filterValid = await filterRef.value?.isValid(true);
+          let filterStructureValid = true;
+          try {
+            validateFilterStructure(flow.filter, null, true, true, true, false);
+          } catch {
+            filterStructureValid = false;
+          }
+          if (!filterValid || !filterStructureValid) valid = false;
         }
-        if (!filterValid || !filterStructureValid) valid = false;
       } else if (!(await validateAudienceFilter())) {
         valid = false;
       }
@@ -738,19 +800,30 @@ async function launchFlow() {
     tabErrors.value[1] = false;
 
     const editorPayload = flowEditorRef.value.buildFlowPayload();
+    const rfmPayload = {
+      from: rfmTransition.from,
+      to: rfmTransition.to,
+      window: rfmTransition.window || 7,
+    };
     const payload = isBroadcast.value
       ? {
           name: flow.name,
           desc: flow.desc,
           audienceMode: audienceMode.value,
           ...editorPayload,
-          ...(audienceMode.value === "FIXED" ? { filter: flow.filter } : {}),
+          ...(audienceMode.value === "FIXED"
+            ? isRfmAudience.value
+              ? { rfmTransition: rfmPayload }
+              : { filter: flow.filter }
+            : {}),
           ...(!route.params.id ? { kind: journeyKind.value } : {}),
         }
       : {
           name: flow.name,
           desc: flow.desc,
-          filter: flow.filter,
+          ...(isRfmAudience.value
+            ? { rfmTransition: rfmPayload }
+            : { filter: flow.filter }),
           ...editorPayload,
           ...(!route.params.id ? { kind: journeyKind.value } : {}),
         };
@@ -812,7 +885,18 @@ async function loadRecordIntoForm(record) {
     await nextTick();
     isSyncingAudienceMode.value = false;
   }
-  if (record.filter) {
+  if (record.rfmTransition?.from || record.rfmTransition?.to) {
+    applyRfmTransition(record.rfmTransition);
+    isSyncingAudienceMode.value = true;
+    if (isBroadcast.value) {
+      audienceMode.value = "FIXED";
+      fixedAudienceSource.value = "rfm";
+    } else {
+      audienceMode.value = "rfm";
+    }
+    await nextTick();
+    isSyncingAudienceMode.value = false;
+  } else if (record.filter) {
     const cloned = ensureFilterIds(structuredClone(record.filter));
     Object.assign(flow.filter, cloned);
     isSyncingAudienceMode.value = true;
@@ -836,7 +920,18 @@ async function loadCloneIntoForm(data) {
     await nextTick();
     isSyncingAudienceMode.value = false;
   }
-  if (data.filter) {
+  if (data.rfmTransition?.from || data.rfmTransition?.to) {
+    applyRfmTransition(data.rfmTransition);
+    isSyncingAudienceMode.value = true;
+    if (isBroadcast.value) {
+      audienceMode.value = "FIXED";
+      fixedAudienceSource.value = "rfm";
+    } else {
+      audienceMode.value = "rfm";
+    }
+    await nextTick();
+    isSyncingAudienceMode.value = false;
+  } else if (data.filter) {
     const cloned = ensureFilterIds(structuredClone(data.filter));
     Object.assign(flow.filter, cloned);
     isSyncingAudienceMode.value = true;
@@ -1121,6 +1216,7 @@ watch(isAnalyticsMode, (on) => {
             >
               <VBtn value="cohort">Select Cohort</VBtn>
               <VBtn value="filter">Real-Time Filter</VBtn>
+              <VBtn value="rfm">Cohort Transition</VBtn>
             </VBtnToggle>
             <FilterBuilder
               v-if="fixedAudienceSource === 'cohort'"
@@ -1135,7 +1231,7 @@ watch(isAnalyticsMode, (on) => {
               ref="filterRef"
             />
             <FilterBuilder
-              v-else
+              v-else-if="fixedAudienceSource === 'filter'"
               v-model="flow.filter"
               :ignoreEventfilterType="true"
               :ignoreEventDatafilterType="true"
@@ -1145,8 +1241,18 @@ watch(isAnalyticsMode, (on) => {
               :readonly="!canEditDefinition"
               ref="filterRef"
             />
+            <RfmTransitionPicker
+              v-else
+              ref="rfmTransitionRef"
+              :model-value="rfmTransition"
+              :readonly="!canEditDefinition"
+              @update:model-value="onRfmTransitionUpdate"
+            />
           </template>
-          <div v-if="audienceMode === 'FIXED'" class="d-flex justify-end mt-6">
+          <div
+            v-if="audienceMode === 'FIXED' && fixedAudienceSource !== 'rfm'"
+            class="d-flex justify-end mt-6"
+          >
             <AudienceCountCheck
               :filter="flow.filter"
               :validate="validateAudienceFilter"
@@ -1156,8 +1262,8 @@ watch(isAnalyticsMode, (on) => {
         <VCard v-else class="pa-6">
           <h3 class="mb-2">Audience</h3>
           <p class="text-caption mb-4">
-            Choose a cohort or define a real-time filter for the journey
-            audience.
+            Choose a cohort, define a real-time filter, or target an RFM cohort
+            transition for the journey audience.
           </p>
           <VBtnToggle
             v-model="audienceMode"
@@ -1170,6 +1276,7 @@ watch(isAnalyticsMode, (on) => {
           >
             <VBtn value="cohort">Select Cohort</VBtn>
             <VBtn value="filter">Real-Time Filter</VBtn>
+            <VBtn value="rfm">Cohort Transition</VBtn>
           </VBtnToggle>
 
           <FilterBuilder
@@ -1186,7 +1293,7 @@ watch(isAnalyticsMode, (on) => {
           />
 
           <FilterBuilder
-            v-else
+            v-else-if="audienceMode === 'filter'"
             v-model="flow.filter"
             :ignoreEventfilterType="true"
             :ignoreEventDatafilterType="true"
@@ -1196,7 +1303,15 @@ watch(isAnalyticsMode, (on) => {
             :readonly="!canEditDefinition"
             ref="filterRef"
           />
-          <div class="d-flex justify-end mt-6">
+
+          <RfmTransitionPicker
+            v-else
+            ref="rfmTransitionRef"
+            :model-value="rfmTransition"
+            :readonly="!canEditDefinition"
+            @update:model-value="onRfmTransitionUpdate"
+          />
+          <div v-if="audienceMode !== 'rfm'" class="d-flex justify-end mt-6">
             <AudienceCountCheck
               :filter="flow.filter"
               :validate="validateAudienceFilter"

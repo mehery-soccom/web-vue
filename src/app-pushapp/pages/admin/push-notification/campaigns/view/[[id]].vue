@@ -3,6 +3,7 @@ import { useChannelsStore } from "@app-pushapp/views/admin/channels/useChannelsS
 import { usePushNotificationStore } from "@app-pushapp/views/admin/push-notification/usePushNotificationStore";
 import FilterBuilder from "@app-pushapp/views/admin/app-engagements/FilterBuilder.vue";
 import AudienceCountCheck from "@app-pushapp/views/admin/app-engagements/AudienceCountCheck.vue";
+import RfmTransitionPicker from "@app-pushapp/views/admin/app-engagements/RfmTransitionPicker.vue";
 import EventAutocomplete from "@/app-pushapp/views/config/event-master/EventAutocomplete.vue";
 import { loadEventPropertyTypes } from "@/app-pushapp/views/config/event-master/eventMaster";
 import { useEventStore } from "@app-pushapp/views/dashboards/event/useEventStore";
@@ -16,6 +17,7 @@ const pushNotificationStore = usePushNotificationStore();
 const eventStore = useEventStore();
 
 const audienceMode = ref("filter");
+const rfmTransition = reactive({ from: null, to: null, window: 7 });
 const filterLink = ref(null);
 const excelFileRef = ref(null);
 const tab = ref("tab-details");
@@ -196,7 +198,15 @@ onMounted(async () => {
       template: template?._id,
     });
 
-    if (campaign.filter) {
+    const savedRfm = campaign.to?.rfmTransition || campaign.rfmTransition;
+    if (savedRfm?.from || savedRfm?.to) {
+      Object.assign(rfmTransition, {
+        from: savedRfm.from ?? null,
+        to: savedRfm.to ?? null,
+        window: savedRfm.window ?? 7,
+      });
+      audienceMode.value = "rfm";
+    } else if (campaign.filter) {
       Object.assign(filter, campaign.filter);
       audienceMode.value = hasCohortFilter(campaign.filter) ? 'cohort' : 'filter';
     } else {
@@ -365,6 +375,7 @@ const populateSchedule = scheduleData => {
                   >
                     <VBtn value="cohort">Select Cohort</VBtn>
                     <VBtn value="filter">Real-Time Filter</VBtn>
+                    <VBtn value="rfm">Cohort Transition</VBtn>
                     <VBtn value="excel">Upload Profile Codes</VBtn>
                   </VBtnToggle>
 
@@ -392,6 +403,12 @@ const populateSchedule = scheduleData => {
                       ref="filterRef"
                     />
                   </div>
+
+                  <RfmTransitionPicker
+                    v-else-if="audienceMode === 'rfm'"
+                    :model-value="rfmTransition"
+                    readonly
+                  />
 
                   <div v-else>
                     <VAlert

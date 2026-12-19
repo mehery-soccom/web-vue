@@ -3,19 +3,31 @@ import { reactive, ref } from "vue";
 import FilterBuilder from "./FilterBuilder.vue";
 import AbTestingDetails from "./AbTestingDetails.vue";
 import AudienceCountCheck from "./AudienceCountCheck.vue";
+import RfmTransitionPicker from "./RfmTransitionPicker.vue";
 import { useAppEngagements } from "./useAppEngagements";
 const { show } = inject("snackbar");
+
+const createInitialRfmTransition = () => ({
+  from: null,
+  to: null,
+  window: 7,
+});
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
   filter: { type: Object, required: true },
   abTesting: { type: Object, required: false },
+  rfmTransition: {
+    type: Object,
+    default: () => ({ from: null, to: null, window: 7 }),
+  },
   readonly: { type: Boolean, default: false },
 });
 const emit = defineEmits([
   "update:modelValue",
   "update:filter",
   "update:abTesting",
+  "update:rfmTransition",
 ]);
 const { localCache } = useAppEngagements();
 
@@ -23,6 +35,11 @@ const { localCache } = useAppEngagements();
 const form = reactive(JSON.parse(JSON.stringify(props.modelValue)));
 const filterLocal = reactive(JSON.parse(JSON.stringify(props.filter)));
 const abTestingLocal = reactive(JSON.parse(JSON.stringify(props.abTesting)));
+const rfmTransitionLocal = reactive(
+  JSON.parse(
+    JSON.stringify(props.rfmTransition || createInitialRfmTransition()),
+  ),
+);
 const isSyncingAudienceMode = ref(false);
 
 const createInitialFilter = (mode = "filter") => ({
@@ -61,10 +78,19 @@ const getAudienceModeFromFilter = (filterNode) => {
   return "filter";
 };
 
-const audienceMode = ref(getAudienceModeFromFilter(props.filter));
+const getAudienceMode = () => {
+  if (props.rfmTransition?.from || props.rfmTransition?.to) return "rfm";
+  return getAudienceModeFromFilter(props.filter);
+};
+
+const audienceMode = ref(getAudienceMode());
 
 const resetFilter = (mode) => {
   Object.assign(filterLocal, createInitialFilter(mode));
+};
+
+const resetRfmTransition = () => {
+  Object.assign(rfmTransitionLocal, createInitialRfmTransition());
 };
 
 // Watch & sync
@@ -77,6 +103,7 @@ watch(
   () => props.filter,
   (val) => {
     Object.assign(filterLocal, val);
+    if (audienceMode.value === "rfm") return;
     isSyncingAudienceMode.value = true;
     audienceMode.value = getAudienceModeFromFilter(val);
     isSyncingAudienceMode.value = false;
@@ -88,22 +115,64 @@ watch(
   (val) => Object.assign(abTestingLocal, val),
   { deep: true },
 );
+watch(
+  () => props.rfmTransition,
+  (val) => {
+    Object.assign(rfmTransitionLocal, val || createInitialRfmTransition());
+    if (val?.from || val?.to) {
+      isSyncingAudienceMode.value = true;
+      audienceMode.value = "rfm";
+      isSyncingAudienceMode.value = false;
+    }
+  },
+  { deep: true },
+);
 
 // Watch & sync
 watch(form, (val) => emit("update:modelValue", val), { deep: true });
 watch(filterLocal, (val) => emit("update:filter", val), { deep: true });
 watch(abTestingLocal, (val) => emit("update:abTesting", val), { deep: true });
+const syncRfmTransition = (val = rfmTransitionLocal) => {
+  emit("update:rfmTransition", {
+    from: val?.from ?? null,
+    to: val?.to ?? null,
+    window: val?.window ?? 7,
+  });
+};
+
+watch(rfmTransitionLocal, (val) => syncRfmTransition(val), { deep: true });
+
+const onRfmTransitionUpdate = (val) => {
+  Object.assign(rfmTransitionLocal, {
+    from: val?.from ?? null,
+    to: val?.to ?? null,
+    window: val?.window ?? 7,
+  });
+  syncRfmTransition(rfmTransitionLocal);
+};
 watch(audienceMode, (newMode, oldMode) => {
   if (isSyncingAudienceMode.value || newMode === oldMode) return;
 
+  if (newMode === "rfm") {
+    resetFilter("filter");
+    if (!rfmTransitionLocal.window) rfmTransitionLocal.window = 7;
+    return;
+  }
+
+  if (oldMode === "rfm") {
+    resetRfmTransition();
+  }
+
   const switchedBetweenAudienceModes =
     (oldMode === "cohort" && newMode === "filter") ||
-    (oldMode === "filter" && newMode === "cohort");
+    (oldMode === "filter" && newMode === "cohort") ||
+    oldMode === "rfm";
 
   if (switchedBetweenAudienceModes) resetFilter(newMode);
 });
 
 const filterRef = ref(null);
+const rfmTransitionRef = ref(null);
 const abTestingRef = ref(null);
 
 const userSetOptions = [
@@ -216,6 +285,18 @@ function validateFilterStructure(
 }
 
 const isValid = async () => {
+  if (audienceMode.value === "rfm") {
+    const rfmValid = await rfmTransitionRef.value?.isValid();
+    const abValid = (await abTestingRef.value?.isValid()) ?? true;
+    if (!rfmValid) {
+      show({
+        message: "Select From Cohort, To Cohort, and Window",
+        color: "error",
+      });
+    }
+    return !!(rfmValid && abValid);
+  }
+
   let sections = await Promise.allSettled([
     filterRef.value?.isValid(),
     abTestingRef.value?.isValid() || true,
@@ -234,6 +315,7 @@ const isValid = async () => {
 };
 
 const validateAudienceFilter = async () => {
+  if (audienceMode.value === "rfm") return true;
   const filtervalid = await filterRef.value?.isValid();
   let filterStructureValid = true;
   try {
@@ -245,7 +327,15 @@ const validateAudienceFilter = async () => {
   return !!(filtervalid && filterStructureValid);
 };
 
-defineExpose({ isValid });
+defineExpose({
+  isValid,
+  audienceMode,
+  getRfmTransition: () => ({
+    from: rfmTransitionLocal.from ?? null,
+    to: rfmTransitionLocal.to ?? null,
+    window: rfmTransitionLocal.window ?? 7,
+  }),
+});
 </script>
 
 <template>
@@ -300,7 +390,9 @@ defineExpose({ isValid });
 
     <h3 class="mb-2">Audience</h3>
     <p class="text-caption mb-4">
-      Select a cohort or configure other audience filters. Both options are saved in the same <strong>filter</strong> payload.
+      Select a cohort, configure real-time filters, or target an RFM cohort transition.
+      Cohort and filter options are saved in the <strong>filter</strong> payload;
+      cohort transition uses <strong>rfmTransition</strong>.
     </p>
 
     <VBtnToggle
@@ -314,6 +406,7 @@ defineExpose({ isValid });
     >
       <VBtn value="cohort">Select Cohort</VBtn>
       <VBtn value="filter">Real-Time Filter</VBtn>
+      <VBtn value="rfm">Cohort Transition</VBtn>
     </VBtnToggle>
 
     <FilterBuilder
@@ -330,7 +423,7 @@ defineExpose({ isValid });
     />
 
     <FilterBuilder
-      v-else
+      v-else-if="audienceMode === 'filter'"
       v-model="filterLocal"
       ref="filterRef"
       :readonly="readonly"
@@ -341,7 +434,15 @@ defineExpose({ isValid });
       :ignoreEventDatafilterType="true"
     />
 
-    <div class="d-flex justify-end mt-6">
+    <RfmTransitionPicker
+      v-else
+      ref="rfmTransitionRef"
+      :model-value="rfmTransitionLocal"
+      :readonly="readonly"
+      @update:model-value="onRfmTransitionUpdate"
+    />
+
+    <div v-if="audienceMode !== 'rfm'" class="d-flex justify-end mt-6">
       <AudienceCountCheck
         :filter="filterLocal"
         :validate="validateAudienceFilter"

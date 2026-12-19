@@ -5,6 +5,7 @@ import { usePushNotificationStore } from "@app-pushapp/views/admin/push-notifica
 import { requiredValidator } from "@app-pushapp/@core/utils/validators";
 import FilterBuilder from "@app-pushapp/views/admin/app-engagements/FilterBuilder.vue";
 import AudienceCountCheck from "@app-pushapp/views/admin/app-engagements/AudienceCountCheck.vue";
+import RfmTransitionPicker from "@app-pushapp/views/admin/app-engagements/RfmTransitionPicker.vue";
 import CampaignAssistant from "@app-pushapp/views/admin/push-notification/CampaignAssistant.vue";
 import EventAutocomplete from "@/app-pushapp/views/config/event-master/EventAutocomplete.vue";
 import { dataTypeTitle, loadEventPropertyTypes } from "@/app-pushapp/views/config/event-master/eventMaster";
@@ -95,7 +96,16 @@ const tabErrors = ref({
   "tab-schedule": false,
 });
 
-const audienceMode = ref("cohort"); // 'cohort' | 'filter' | 'excel'
+const audienceMode = ref("cohort"); // 'cohort' | 'filter' | 'excel' | 'rfm'
+const rfmTransition = reactive({ from: null, to: null, window: 7 });
+const rfmTransitionRef = ref(null);
+const onRfmTransitionUpdate = (val) => {
+  Object.assign(rfmTransition, {
+    from: val?.from ?? null,
+    to: val?.to ?? null,
+    window: val?.window ?? 7,
+  });
+};
 const filterLink = ref(null);
 const excelUploading = ref(false);
 const excelFileName = ref(null);
@@ -144,9 +154,18 @@ watch(audienceMode, (newMode, oldMode) => {
   excelFileName.value = null;
   excelFileRef.value = null;
 
+  if (newMode === "rfm") {
+    resetFilter();
+    return;
+  }
+  if (oldMode === "rfm") {
+    Object.assign(rfmTransition, { from: null, to: null, window: 7 });
+  }
+
   const switchedBetweenCohortAndFilter =
     (oldMode === "cohort" && newMode === "filter") ||
-    (oldMode === "filter" && newMode === "cohort");
+    (oldMode === "filter" && newMode === "cohort") ||
+    oldMode === "rfm";
   if (switchedBetweenCohortAndFilter) resetFilter();
 });
 
@@ -176,6 +195,16 @@ const validateTab = async (tabName, silent = false) => {
         if (!filterLink.value) {
           valid = false;
           if (!silent) show({ message: "Please upload a profile codes Excel file.", color: "error" });
+        }
+      } else if (audienceMode.value === "rfm") {
+        const rfmValid = await rfmTransitionRef.value?.isValid();
+        if (!rfmValid) {
+          valid = false;
+          if (!silent)
+            show({
+              message: "Select From Cohort, To Cohort, and Window",
+              color: "error",
+            });
         }
       } else {
         let filterValid = await filterRef.value?.isValid();
@@ -507,7 +536,15 @@ const onSendSimple = async () => {
       to: {
         ...(audienceMode.value === "excel"
           ? { filterLink: filterLink.value }
-          : { filter: filter }),
+          : audienceMode.value === "rfm"
+            ? {
+                rfmTransition: {
+                  from: rfmTransition.from,
+                  to: rfmTransition.to,
+                  window: rfmTransition.window || 7,
+                },
+              }
+            : { filter: filter }),
       },
       channelId: notification.channel_id,
       schedule: buildSchedulePayload(schedule),
@@ -1033,6 +1070,7 @@ watch([TemplateListSimple, ChannelList], () => {
                   >
                     <VBtn value="cohort">Select Cohort</VBtn>
                     <VBtn value="filter">Real-Time Filter</VBtn>
+                    <VBtn value="rfm">Cohort Transition</VBtn>
                     <VBtn value="excel">Upload Profile Codes</VBtn>
                   </VBtnToggle>
 
@@ -1061,6 +1099,13 @@ watch([TemplateListSimple, ChannelList], () => {
                       ref="filterRef"
                     />
                   </div>
+
+                  <RfmTransitionPicker
+                    v-else-if="audienceMode === 'rfm'"
+                    ref="rfmTransitionRef"
+                    :model-value="rfmTransition"
+                    @update:model-value="onRfmTransitionUpdate"
+                  />
 
                   <div v-else>
                     <VAlert

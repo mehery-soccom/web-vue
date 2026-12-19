@@ -40,6 +40,11 @@ const campaign = reactive({
     segmentCondition: null,
     segment: null,
   },
+  rfmTransition: {
+    from: null,
+    to: null,
+    window: 7,
+  },
   triggerFilter: {
     type: "group",
     conjunction: "and",
@@ -230,6 +235,7 @@ const loadCampaign = async () => {
       audience: data.audience || campaign.audience,
       triggerFilter: data.triggerFilter || campaign.triggerFilter,
       filter: data.filter || campaign.filter,
+      rfmTransition: data.rfmTransition || campaign.rfmTransition,
       abTesting: data.abTesting || campaign.abTesting,
       journey: data.journey || campaign.journey,
     });
@@ -416,7 +422,9 @@ onMounted(async () => {
           ref="audienceRef"
           v-model="campaign.audience"
           v-model:filter="campaign.filter"
-          v-model:abTesting="campaign.abTesting" :readonly="true"
+          v-model:rfmTransition="campaign.rfmTransition"
+          v-model:abTesting="campaign.abTesting"
+          :readonly="true"
         />
       </VWindowItem>
 

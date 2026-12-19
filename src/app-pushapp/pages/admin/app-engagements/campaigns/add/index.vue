@@ -46,6 +46,11 @@ const campaign = reactive({
     segmentCondition: null,
     segment: null,
   },
+  rfmTransition: {
+    from: null,
+    to: null,
+    window: 7,
+  },
   triggerFilter: {
     type: "group",
     conjunction: "and",
@@ -361,11 +366,19 @@ const create = async () => {
     isLoading.value = true;
     const valid = await isValid();
     if (valid) {
+      const rfmFromAudience = audienceRef.value?.getRfmTransition?.();
+      const rfmTransition = {
+        from: rfmFromAudience?.from ?? campaign.rfmTransition?.from ?? null,
+        to: rfmFromAudience?.to ?? campaign.rfmTransition?.to ?? null,
+        window: rfmFromAudience?.window ?? campaign.rfmTransition?.window ?? 7,
+      };
+      const isRfmTransition =
+        audienceRef.value?.audienceMode === "rfm" ||
+        !!(rfmTransition.from && rfmTransition.to);
       const cohortFilter = findCohortFilter(campaign.filter);
       const payload = {
         ...campaign,
         triggerFilter: campaign.triggerFilter,
-        filter: cohortFilter ? { type: "group", conjunction: "and", children: [cohortFilter] } : campaign.filter,
         schedule: buildSchedulePayload(campaign.schedule),
         success: {
           event: successEvent.value,
@@ -373,12 +386,17 @@ const create = async () => {
             ? { eventProperty: successEventProperty.value }
             : {}),
         },
-        // schedule: {
-        //   ...campaign.schedule,
-        //   startDate: campaign.schedule.startDate ? new Date(campaign.schedule.startDate).getTime() : null,
-        //   endDate: campaign.schedule.endDate ? new Date(campaign.schedule.endDate).getTime() : null,
-        // },
       };
+
+      if (isRfmTransition) {
+        payload.rfmTransition = rfmTransition;
+        delete payload.filter;
+      } else {
+        payload.filter = cohortFilter
+          ? { type: "group", conjunction: "and", children: [cohortFilter] }
+          : campaign.filter;
+        delete payload.rfmTransition;
+      }
       const templateRes = await (route.query.t_edit
         ? templateRef.value._onUpdate()
         : templateRef.value._onCreate()); // _onCreate()
@@ -971,6 +989,7 @@ watch(templateList, () => {
           ref="audienceRef"
           v-model="campaign.audience"
           v-model:filter="campaign.filter"
+          v-model:rfmTransition="campaign.rfmTransition"
           v-model:abTesting="campaign.abTesting"
         />
       </VWindowItem>
