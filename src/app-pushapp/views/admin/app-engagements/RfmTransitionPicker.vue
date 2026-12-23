@@ -26,7 +26,6 @@ const COHORT_COLORS = {
   engaged_champions: "#00BAD1",
   steady_core: "#7367F0",
   frequent_low_basket: "#FF9F43",
-  promising_new_hv: "#4285F4",
   promising_new: "#82B1FF",
   engaged_non_buyers: "#A66BFF",
   high_value_at_risk: "#FF4C51",
@@ -42,7 +41,6 @@ const DEFAULT_COHORT_OPTIONS = [
   { title: "Engaged Champions", value: "engaged_champions" },
   { title: "Steady Core", value: "steady_core" },
   { title: "Frequent Low-Basket", value: "frequent_low_basket" },
-  { title: "Promising New - HV", value: "promising_new_hv" },
   { title: "Promising New", value: "promising_new" },
   { title: "Engaged Non-Buyers", value: "engaged_non_buyers" },
   { title: "High-Value At Risk", value: "high_value_at_risk" },
@@ -100,6 +98,41 @@ const cohortOptions = computed(() => {
 
 const formatPct = (value) => `${Number((Number(value) || 0).toFixed(1))}%`;
 
+const headerLines = (id) => {
+  const name = cohortName(id);
+  const parts = String(name)
+    .replace(/\s*-\s*/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length <= 1) return [name];
+  if (parts.length === 2) return parts;
+  const mid = Math.ceil(parts.length / 2);
+  return [parts.slice(0, mid).join(" "), parts.slice(mid).join(" ")];
+};
+
+const HEAT_COLORS = [
+  "#E3F2FD",
+  "#BBDEFB",
+  "#90CAF9",
+  "#64B5F6",
+  "#42A5F5",
+  "#2196F3",
+  "#1E88E5",
+  "#1976D2",
+  "#1565C0",
+  "#0D47A1",
+];
+
+const cellHeatStyle = (cell) => {
+  if (cell?.empty || cell?.pctValue == null) return {};
+  const value = Math.max(0, Math.min(100, Number(cell.pctValue) || 0));
+  const bucket = value >= 100 ? 9 : Math.floor(value / 10);
+  return {
+    backgroundColor: HEAT_COLORS[bucket],
+    color: bucket >= 5 ? "#fff" : "#0D47A1",
+  };
+};
+
 const transitionMatrix = computed(() => {
   const ids = DEFAULT_COHORT_OPTIONS.map((c) => c.value);
   const transitions = sankeyData.value?.transitions || [];
@@ -121,14 +154,16 @@ const transitionMatrix = computed(() => {
         `${id}:${to}`,
       );
       if (!hasData) {
-        return { to, count: null, pct: "-", empty: true };
+        return { to, count: null, pct: "-", pctValue: null, empty: true };
       }
       const count = users[`${id}:${to}`] || 0;
       const total = fromTotals[id] || 0;
+      const pctValue = total ? (count / total) * 100 : 0;
       return {
         to,
         count,
-        pct: total ? formatPct((count / total) * 100) : "0%",
+        pct: formatPct(pctValue),
+        pctValue,
         empty: false,
       };
     }),
@@ -266,23 +301,29 @@ defineExpose({ isValid });
         <VProgressCircular v-if="isLoading" indeterminate size="22" width="2" />
       </div>
 
-      <div class="border rounded overflow-auto">
-        <VTable density="comfortable" class="cohort-matrix">
+      <div class="border rounded cohort-matrix-wrap">
+        <VTable density="compact" class="cohort-matrix">
           <thead>
             <tr>
-              <th class="cohort-matrix__sticky">From / To</th>
+              <th class="cohort-matrix__label">From / To</th>
               <th
                 v-for="to in transitionMatrix.columns"
                 :key="to"
-                class="text-end text-no-wrap"
+                class="cohort-matrix__head"
               >
-                {{ cohortName(to) }}
+                <span
+                  v-for="(line, idx) in headerLines(to)"
+                  :key="`${to}-${idx}`"
+                  class="cohort-matrix__head-line"
+                >
+                  {{ line }}
+                </span>
               </th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="row in transitionMatrix.rows" :key="row.id">
-              <td class="cohort-matrix__sticky text-no-wrap">
+              <td class="cohort-matrix__label">
                 <span
                   class="cohort-matrix__dot"
                   :style="{ backgroundColor: cohortColor(row.id) }"
@@ -292,12 +333,13 @@ defineExpose({ isValid });
               <td
                 v-for="cell in row.cells"
                 :key="cell.to"
-                class="text-end"
+                class="cohort-matrix__value"
                 :class="{
                   'cohort-matrix__cell--selected': isSelected(row.id, cell.to),
                   'cohort-matrix__cell--clickable': !readonly,
                   'text-disabled': cell.empty,
                 }"
+                :style="cellHeatStyle(cell)"
                 @click="selectTransition(row.id, cell.to)"
               >
                 <span class="cohort-matrix__cell">
@@ -317,16 +359,57 @@ defineExpose({ isValid });
 </template>
 
 <style scoped>
-.cohort-matrix__sticky {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: rgb(var(--v-theme-surface));
+.cohort-matrix-wrap {
+  overflow: hidden;
+  width: 100%;
+}
+
+.cohort-matrix {
+  width: 100%;
+}
+
+.cohort-matrix :deep(table) {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.cohort-matrix__label {
+  width: 14%;
+  white-space: normal;
+  line-height: 1.2;
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+.cohort-matrix__head,
+.cohort-matrix__value {
+  width: 8.6%;
+  text-align: center !important;
+  padding-inline: 4px !important;
+}
+
+.cohort-matrix__head {
+  vertical-align: middle;
+  white-space: normal;
+  line-height: 1.15;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1565c0;
+}
+
+.cohort-matrix__head-line {
+  display: block;
+}
+
+.cohort-matrix__value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cohort-matrix__cell {
   display: inline-block;
-  min-width: 3.5rem;
 }
 
 .cohort-matrix__cell--clickable {
@@ -334,19 +417,24 @@ defineExpose({ isValid });
 }
 
 .cohort-matrix__cell--clickable:hover {
-  background: rgba(var(--v-theme-primary), 0.08);
+  filter: brightness(0.96);
 }
 
 .cohort-matrix__cell--selected {
-  background: rgba(var(--v-theme-primary), 0.16);
-  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 2px #fff,
+    inset 0 0 0 4px #0d47a1;
+  font-weight: 700;
+  position: relative;
+  z-index: 1;
 }
 
 .cohort-matrix__dot {
   display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
   border-radius: 50%;
+  vertical-align: middle;
 }
 </style>
