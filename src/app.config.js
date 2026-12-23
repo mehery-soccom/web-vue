@@ -13,13 +13,13 @@ module.exports = AppConfig.extend({
     },
     insights360: {
       component: () => import("@/app-insights360/AppInsights360.vue"),
-      context: "/nexus/insights360",
+      context: "/nexuz/insights360",
       entry: "./src/main.js",
       plugins: () => import("@/app-insights360/plugins"),
     },
     notebook: {
       component: () => import("@/app-notebook/AppNotebook.vue"),
-      context: "/nexus/notebook",
+      context: "/nexuz/notebook",
       entry: "./src/main.js",
       plugins: () => import("@/app-notebook/plugins"),
     },
@@ -43,7 +43,7 @@ module.exports = AppConfig.extend({
     },
     form: {
       component: () => import("@/app-form/AppForm.vue"),
-      context: "/nexus/form",
+      context: "/nexuz/form",
       entry: "./src/main.js",
       plugins: () => import("@/app-form/plugins"),
     },

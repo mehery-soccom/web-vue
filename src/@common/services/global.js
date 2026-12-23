@@ -310,7 +310,7 @@ export const MyFunc = {
           window.CONST?.APP === "admin" &&
           window.CONST?.APP_CONTEXT === "/admin"
         ) {
-          prefix = "/nexus";
+          prefix = "/nexuz";
         }
         break;
 

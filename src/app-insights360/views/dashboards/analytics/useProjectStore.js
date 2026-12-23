@@ -5,7 +5,7 @@ axios.interceptors.response.use(
   response => response,
   error => {
     if (error.response?.status === 401) {
-      window.location.href = `${window.location.origin}/nexus/insights360/auth/logout`;
+      window.location.href = `${window.location.origin}/nexuz/insights360/auth/logout`;
     }
     return Promise.reject(error);
   }

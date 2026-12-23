@@ -10,7 +10,7 @@ export const useFormStore = defineStore("FormStore", {
 	actions: {
 		
 		async fetchFormData({ formId, submissionId, params }) {
-			const url = `nexus/link/form/${formId}/${submissionId}`;
+			const url = `nexuz/link/form/${formId}/${submissionId}`;
 
 			try {
 				const response = await DataService.axios.get(url, {
@@ -31,7 +31,7 @@ export const useFormStore = defineStore("FormStore", {
 			}
 		},
 		async submitFormData({ formId, submissionId, params, payload }) {
-			const url = `nexus/link/form/${formId}/${submissionId}/submit`;
+			const url = `nexuz/link/form/${formId}/${submissionId}/submit`;
 
 			try {
 				const response = await DataService.axios.post(url, payload, {

@@ -9,7 +9,7 @@ const userData = window.CONST.USER || {};
 
 const logout = async () => {
   try {
-    window.location.href = `${window.location.origin}/nexus/insights360/auth/logout`;
+    window.location.href = `${window.location.origin}/nexuz/insights360/auth/logout`;
   } catch (e) {
     console.error("Logout not successful", e);
   }

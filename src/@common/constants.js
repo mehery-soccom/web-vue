@@ -6,8 +6,8 @@ export const APP_CONTEXT =
   (CONST.APP_CONTEXT == "/www" ? undefined : CONST.APP_CONTEXT) ||
   {
     pushapp: `/pushapp` || ``,
-    insights360: `/nexus/insights360` || ``,
-    notebook: `/nexus/notebook` || ``,
+    insights360: `/nexuz/insights360` || ``,
+    notebook: `/nexuz/notebook` || ``,
     tikat: `/tikat/` || ``,
   }[APP];
 export const CDN_CONTEXT = CONST.CDN_CONTEXT || APP_CONTEXT;
